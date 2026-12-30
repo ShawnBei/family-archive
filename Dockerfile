@@ -16,5 +16,6 @@ COPY --from=compile /app/build/shared build/shared
 COPY --from=compile /app/dist dist
 COPY migrations migrations
 COPY package.json .
+RUN mkdir -p /app/media && chown node:node /app/media
 USER node
 CMD ["node", "build/server/main.js"]

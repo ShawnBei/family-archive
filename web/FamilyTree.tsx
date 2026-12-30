@@ -1,12 +1,14 @@
-import { useEffect, useLayoutEffect, type ReactNode, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, type ReactNode, useRef, useState } from 'react'
 import { ChevronRight, Crosshair, Home, List, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Network, Pencil, Search, UserRoundPlus, UsersRound, X } from 'lucide-react'
 import { edgeNames, pathNames, scopes, type Detail, type Person, type Scope, type Tree, type View } from '../shared/model.js'
 import { Avatar, Diagram } from './Diagram.js'
+import { branchView } from './branches.js'
+import { AvatarEditor } from './AvatarEditor.js'
 import { descriptor, displayName } from './layout.js'
 import { Editor, type Mode, type Props } from './Editor.js'
 import { api } from './api.js'
-
-type ViewState = View & {folded?:string}
+import { Memories, type Tab } from './Memories.js'
+import { BookOpen, Images, MapPin } from 'lucide-react'
 
 function SearchPeople({select}: {select:(id:string)=>void}) {
   const [query,setQuery] = useState('')
@@ -42,8 +44,10 @@ export function FamilyTree(props: Props & {masthead: ReactNode; navigate:(query:
   const {tree,busy,clear,error,navigate,run} = props
   const [selected,setSelected] = useState(tree.center!)
   const [editor,setEditor] = useState<Mode | null>(null)
-  const [view,setView] = useState<ViewState>({})
-  const folds = useRef(new Map<string,string>())
+  const [memory,setMemory] = useState<Tab>()
+  const [avatar,setAvatar] = useState(false)
+  const [view,setView] = useState<View>({})
+  const [folds,setFolds] = useState<Record<string,string[]>>({})
   const [locate,setLocate] = useState<{id:string}>()
   const [navigation,showNavigation] = useState(() => !matchMedia('(max-width:820px)').matches)
   const [list,setList] = useState(false)
@@ -53,7 +57,7 @@ export function FamilyTree(props: Props & {masthead: ReactNode; navigate:(query:
   const [failed,setFailed] = useState(false)
   const panel = useRef<HTMLElement>(null)
   const center = tree.people.find(item => item.id === tree.center)!
-  const folded = view.folded?.split(',').filter(Boolean) ?? []
+  const {visible,branches,controls} = useMemo(() => branchView(tree,folds[tree.center!] ?? []),[tree,folds])
   const person = detail?.person
   useLayoutEffect(() => {
     let active = true
@@ -76,11 +80,7 @@ export function FamilyTree(props: Props & {masthead: ReactNode; navigate:(query:
     if (panel.current) panel.current.scrollTop = 0
     if (matchMedia('(max-width:820px)').matches) requestAnimationFrame(() => panel.current?.focus())
   }
-  function update(changes:ViewState) {
-    if (changes.center) {
-      folds.current.set(tree.center!,view.folded ?? '')
-      changes.folded = folds.current.get(changes.center) ?? ''
-    }
+  function update(changes:View) {
     const next = {...view,...changes}
     const query = new URLSearchParams()
     for (const [key,value] of Object.entries(next)) if (value) query.set(key,value)
@@ -94,8 +94,13 @@ export function FamilyTree(props: Props & {masthead: ReactNode; navigate:(query:
       }
     })
   }
-  function fold() {
-    update({folded:(folded.includes(selected) ? folded.filter(id => id !== selected) : [...folded,selected]).join(',')})
+  function fold(key?:string) {
+    const folded = folds[center.id] ?? []
+    const next = !key ? [] : folded.includes(key) ? folded.filter(id => id !== key) : [...folded,key]
+    setFolds({...folds,[center.id]:next})
+    if (key && !folded.includes(key) && !branchView(tree,next).visible.drawing.points[selected]) {
+      setSelected(controls.find(control => control.key===key)?.anchor ?? center.id)
+    }
   }
   function toggleList() {
     setList(!list)
@@ -110,6 +115,7 @@ export function FamilyTree(props: Props & {masthead: ReactNode; navigate:(query:
         <button className="plain" aria-label="收起导航" onClick={() => showNavigation(false)}><PanelLeftClose size={18}/></button>
       </div>
       <SearchPeople select={id => {
+        if (tree.drawing.points[id] && !visible.drawing.points[id]) fold()
         select(id)
         setLocate({id})
         if (matchMedia('(max-width:820px)').matches) showNavigation(false)
@@ -143,10 +149,15 @@ export function FamilyTree(props: Props & {masthead: ReactNode; navigate:(query:
             <button disabled={busy}>查看</button>
           </form>
       </div>
-      {!!folded.length && <button className="plain" disabled={busy} onClick={() => update({folded:''})}>展开已折叠的分支</button>}
+      {!!folds[center.id]?.length && <button className="plain" disabled={busy} onClick={() => fold()}>展开已折叠的分支</button>}
       {tree.more && Number(view.limit ?? 80)<999 && <button disabled={busy} onClick={() => update({limit:String(Math.min(Number(view.limit ?? 80)+80,999))})}>显示更多人物</button>}
+      <div className="memory-links">
+        <button onClick={() => setMemory('events')}><BookOpen size={17}/>大事记</button>
+        <button onClick={() => setMemory('places')}><MapPin size={17}/>城市足迹</button>
+        <button onClick={() => setMemory('photos')}><Images size={17}/>家庭照片</button>
+      </div>
       <div className="nav-info">
-        <span className="count"><UsersRound size={16}/>{tree.people.length} 人 · {tree.edges.length} 条关系</span>
+        <span className="count"><UsersRound size={16}/>{visible.people.length} 人 · {visible.edges.length} 条关系</span>
         {view.year && <p>{view.year} 年</p>}
         {!list && <small>拖动画布平移 · 滚轮缩放</small>}
       </div>
@@ -154,9 +165,10 @@ export function FamilyTree(props: Props & {masthead: ReactNode; navigate:(query:
     <div className="board">
       {!navigation && <button className="open-nav" title="展开导航" aria-label="展开导航" onClick={() => showNavigation(true)}><PanelLeftOpen size={19}/></button>}
       {!open && <button className="open-detail" title="人物档案" aria-label="打开人物档案" onClick={() => setOpen(true)}><PanelRightOpen size={19}/></button>}
-      {error && !editor && <p role="alert">{error}</p>}
+    {error && !editor && !avatar && <p role="alert">{error}</p>}
       {(tree.truncated || (tree.more && view.limit === '999')) && <p role="status">部分路径未展开，请缩小范围。</p>}
-      <Diagram tree={tree} selected={selected} select={select} list={list} locate={locate}/>
+      <Diagram tree={visible} branches={branches} controls={controls} toggle={fold} busy={busy}
+        selected={selected} select={select} list={list} locate={locate}/>
     </div>
       <aside className={open ? 'opened' : ''} ref={panel} tabIndex={-1} aria-label="人物档案" onKeyDown={event => {
         if (event.key === 'Escape') setOpen(false)
@@ -169,11 +181,13 @@ export function FamilyTree(props: Props & {masthead: ReactNode; navigate:(query:
           <div className="profile"><Avatar person={person}/><div>
             <h2>{displayName(tree,person)}</h2>
             <p>{selected === tree.selfId && '本人 · '}{selected === tree.center ? '当前中心' : descriptor(detail.paths) || '当前范围内没有可显示的路径'}</p>
+            {tree.canEdit && <button className="plain portrait-action" disabled={busy} onClick={() => {clear();setAvatar(true)}}>
+              {person.avatarId ? '更换头像' : '上传头像'}
+            </button>}
           </div></div>
           {selected !== tree.center && <button className="wide" disabled={busy} onClick={() => update({center:selected})}><Crosshair size={17}/>设为中心</button>}
+          <button className="wide" onClick={() => setMemory('profile')}><BookOpen size={17}/>人物资料与经历</button>
           {tree.canEdit && <button className="wide primary" onClick={() => edit('add')} disabled={busy}><UserRoundPlus size={18}/>添加亲属</button>}
-          {selected !== tree.center && tree.people.some(item => item.id === selected) &&
-            <button disabled={busy} className="plain wide" onClick={fold}>{folded.includes(selected) ? '展开分支' : '折叠分支'}</button>}
           {!!detail.paths.length && <h3>从{center.name}出发</h3>}
           {detail.paths.map(path => <div key={path.edges.join()} className="path">
             <div className="between"><b>{pathNames[path.kind]} · {path.label}</b>
@@ -200,5 +214,7 @@ export function FamilyTree(props: Props & {masthead: ReactNode; navigate:(query:
         </> : <p>{failed ? '无法读取档案，请刷新后重试。' : '正在读取…'}</p>}
       </aside>
     {editor && person && <Editor {...props} person={person} cancel={() => edit(null)} mode={editor} year={view.year}/>}
+    {avatar && person && <AvatarEditor {...props} person={person} close={() => {clear();setAvatar(false)}}/>}
+    {memory && <Memories initial={memory} person={memory==='profile'?selected:''} canEdit={tree.canEdit} close={() => setMemory(undefined)}/>}
   </main>
 }

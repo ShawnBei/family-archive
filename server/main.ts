@@ -7,6 +7,7 @@ import { resolve } from 'node:path'
 import { migrate, pool, Problem } from './db.js'
 import { authRoutes } from './auth.js'
 import { treeRoutes } from './tree.js'
+import { memoryRoutes } from './memories.js'
 
 const port = Number(process.env.PORT ?? 3210)
 const app = Fastify({
@@ -16,7 +17,7 @@ const app = Fastify({
 await migrate()
 await app.register(cookie)
 await app.register(rateLimit, { global: false })
-await app.register(swagger, { openapi: { info: { title: '家族档案', version: '0.2.0' } } })
+await app.register(swagger, { openapi: { info: { title: '家族档案', version: '0.3.0' } } })
 
 app.addHook('onRequest', async (request, reply) => {
   reply.header('Cache-Control','private, no-store')
@@ -42,6 +43,7 @@ app.setErrorHandler((error: Error & { statusCode?: number; code?: string }, requ
 })
 await app.register(authRoutes, { prefix: '/api/v1' })
 await app.register(treeRoutes, { prefix: '/api/v1' })
+await app.register(memoryRoutes, { prefix: '/api/v1' })
 app.get('/api/v1/openapi.json', { schema: { hide: true } }, async () => app.swagger())
 await app.register(serve, { root: resolve('dist'), cacheControl: false })
 await app.listen({ port, host: process.env.HOST ?? '127.0.0.1' })

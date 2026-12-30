@@ -1,16 +1,25 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Maximize, Minus, Plus, Scan } from 'lucide-react'
 import { cardWidth, cardHeight, type Person, type Tree } from '../shared/model.js'
+import type { branchView } from './branches.js'
 import { descriptor, displayName } from './layout.js'
 
 export function Avatar({ person }: { person: Person }) {
-  return <span aria-hidden="true" className={'avatar ' + (person.gender ?? '')}>{Array.from(person.name)[0]}</span>
+  const [failed,setFailed] = useState<string>()
+  const id = person.avatarId
+  return <span aria-hidden="true" className={'avatar ' + (person.gender ?? '')}>
+    {id && failed!==id ? <img src={'/api/v1/media/'+id+'/avatar.jpg'} alt="" draggable={false} onError={() => setFailed(id)}/>
+      : Array.from(person.name)[0]}
+  </span>
 }
 
 type Viewport = {left:number; top:number; scale:number}
 type DiagramProps = {
   tree: Tree; selected:string; select:(id:string)=>void; list:boolean
   locate?: {id:string}
+  branches:ReturnType<typeof branchView>['branches']
+  controls:ReturnType<typeof branchView>['controls']
+  toggle:(key:string)=>void; busy:boolean
 }
 const minScale = .2
 const maxScale = 2.5
@@ -21,23 +30,8 @@ function zoomAt(previous:Viewport, scale:number, left:number, top:number) {
   return {left:left-(left-previous.left)*ratio,top:top-(top-previous.top)*ratio,scale:next}
 }
 
-export function Diagram({tree,selected,select,list,locate}: DiagramProps) {
+export function Diagram({tree,selected,select,list,locate,branches,controls,toggle,busy}: DiagramProps) {
   const {width,height,points,wires} = tree.drawing
-  const branches = useMemo(() => {
-    const parents = new Map<string,string[]>()
-    const groups = new Map<string,typeof wires>()
-    for (const edge of tree.edges) {
-      if (edge.kind !== 'parent') continue
-      if (!parents.has(edge.target)) parents.set(edge.target,[])
-      parents.get(edge.target)!.push(edge.source)
-    }
-    tree.edges.forEach((edge,index) => {
-      const key = edge.kind === 'parent' ? parents.get(edge.target)!.toSorted().join(',') : edge.id
-      if (!groups.has(key)) groups.set(key,[])
-      groups.get(key)!.push(wires[index])
-    })
-    return [...groups.values()]
-  },[tree])
   const canvas = useRef<HTMLElement>(null)
   const drag = useRef<{id:number;left:number;top:number;view:Viewport} | null>(null)
   const moved = useRef(false)
@@ -120,19 +114,32 @@ export function Diagram({tree,selected,select,list,locate}: DiagramProps) {
         {people.map(person => {
           const center = tree.center === person.id
           const label = center ? (tree.selfId === person.id ? '本人' : '当前视角') : descriptor(person.paths) || '路径成员'
-          return <button key={person.id} className={list ? 'row' : 'card'} aria-pressed={person.id === selected}
+          const card = <button key={person.id} className={list ? 'row' : 'card'} aria-pressed={person.id === selected}
             title={displayName(tree,person)+' · '+label} onClick={() => select(person.id)}
             onFocus={event => {
               if (list || !event.currentTarget.matches(':focus-visible')) return
               const card = event.currentTarget.getBoundingClientRect()
               const area = canvas.current!.getBoundingClientRect()
               if (card.left<area.left || card.right>area.right || card.top<area.top || card.bottom>area.bottom) focusPerson(person.id)
-            }}
-            style={list ? {} : {...points[person.id],width:cardWidth,height:cardHeight}}>
+            }}>
             {center && <span className="center">中心</span>}
             <Avatar person={person}/>
             <span className="identity"><b>{displayName(tree,person)}</b><small>{label}</small></span>
           </button>
+          if (list) return card
+          return <div key={person.id} className="person-node" style={{...points[person.id],width:cardWidth,height:cardHeight}}>
+            {card}
+            {controls.filter(control => control.anchor===person.id).map(control => {
+              const action = (control.collapsed ? '展开' : '折叠')+displayName(tree,person)+'的'+control.direction+'分支'
+              const size = Math.min(44,control.diameter*view.scale)
+              return <button key={control.key} className="fold-point" aria-label={action} disabled={busy}
+                aria-expanded={!control.collapsed} onClick={() => toggle(control.key)}
+                style={{left:cardWidth/2+control.left,top:cardHeight/2+control.top,width:size,height:size,
+                  transform:`translate(-50%,-50%) scale(${1/view.scale})`}}>
+                <span>{control.collapsed ? <Plus size={16}/> : <Minus size={16}/>}</span>
+              </button>
+            })}
+          </div>
         })}
       </div>
     </section>

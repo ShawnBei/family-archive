@@ -1,22 +1,22 @@
-# 家族档案 · 第二阶段
+# 家族档案 · 第三阶段
 
 本机单家庭、单管理员试用版，支持限定范围的只读账号。打开 [家族档案](http://127.0.0.1:3210/)，首次使用自行创建账号，密码至少 10 个字符。请妥善保存密码，目前没有找回流程。优先使用虚构资料试用。
 
 ## 启动和停止
 
-在项目根目录运行命令。需要 Docker Desktop 或 Docker Engine 和 Compose v2 以上版本。**从第一阶段升级前**按下方备份步骤停止应用并导出旧库，暂不重启旧应用。保留旧镜像，可先运行 `docker image tag family-tree-app family-tree-before-stage2`。构建并启动第二阶段用 `docker compose up -d --build --wait`，本机离线构建方法见[第二阶段验收记录](docs/第二阶段验收记录.md)。只有构建过当前版本后才可省略构建。
+在项目根目录运行命令。需要 Docker Desktop 或 Docker Engine 和 Compose v2 以上版本。**已有第二阶段数据时**先停止应用，备份旧库并保留镜像，见下方升级说明。新环境用 `docker compose up -d --build --wait` 构建。已构建当前版本时，可直接运行以下命令。
 
 ```sh
 docker compose up -d --no-build --wait
 docker compose ps
 ```
 
-新电脑首次构建或改动代码后，使用 `docker compose up -d --build --wait`。构建需要能拉取 Node.js 24 Alpine、PostgreSQL 16 Alpine 和 npm 依赖。镜像备齐后，本机使用无需联网。若 Docker 的代理不可用，本次验收环境另保留了本机 Node 24 和依赖缓存镜像，详见[验收记录](docs/第一阶段验收记录.md)。
+新电脑首次构建或改动代码后，使用 `docker compose up -d --build --wait`。构建需要能拉取 Node.js 24 Alpine、PostgreSQL 16 Alpine 和 npm 依赖。镜像备齐后，本机使用无需联网。若 Docker 的代理不可用，本次验收环境另保留了本机 Node 24 和依赖缓存镜像，本阶段需要包含 Sharp 的缓存镜像，见[第三阶段验收记录](docs/第三阶段验收记录.md)。
 
 - 正常启动后两项服务均为 healthy。网页和 API 共用 `127.0.0.1:3210`，数据库只连容器内网。不要转发端口或通过公网代理访问。首次打开的本机用户可以创建管理员。
 - 端口冲突时，在项目根目录的 `.env` 中设置 `FAMILY_PORT=3215`，重新启动并改用对应端口。
 - 查看启动错误用 `docker compose logs --tail 60 app db`。停止用 `docker compose down`。重启用上方启动命令。
-- **不要执行 `docker compose down -v`**。它会删除数据库卷和数据库连接凭据卷。目录名决定默认 Compose 项目名，改名后应沿用原项目名，例如 `docker compose -p family-tree up -d --no-build --wait`。
+- **不要执行 `docker compose down -v`**。它会删除数据库卷和数据库连接凭据卷和照片卷。目录名决定默认 Compose 项目名，改名后应沿用原项目名，例如 `docker compose -p family-tree up -d --no-build --wait`。
 - 会话最长 12 小时。共用电脑离开前请退出，关闭其他已打开的档案页面。
 
 ## 试用和核对
@@ -27,7 +27,7 @@ docker compose ps
 
 “修改人物”可补性别。“添加亲属”可选择收养、继亲或婚配，展开“时期、依据和可见范围”填写起止年份和来源。新关系默认私密。查看过去的关系时输入年份并点“查看”，清空年份后再点“查看”返回当前。姓名搜索覆盖该账号获准的人物，列表和树图共用同一套筛选。
 
-完整流程见[第二阶段验收记录](docs/第二阶段验收记录.md)。以下数据库核对命令具有本机管理权限，结果可能包含隐私，请勿对外分享。
+点“人物资料与经历”查看个人资料和经手事件，左侧“大事记”“城市足迹”“家庭照片”查看全部记录。共享前请核对口述原文、照片画面和人物范围，默认仅维护者可见。照片和事件的原始内容会留在本机，历史版本可能仍包含敏感资料。完整流程见[第三阶段验收记录](docs/第三阶段验收记录.md)。以下数据库核对命令具有本机管理权限，结果可能包含隐私，请勿对外分享。
 
 ```sh
 docker compose exec -T db psql -U postgres -d family -c "SELECT name, gender, version FROM person ORDER BY created_at;"
@@ -37,37 +37,55 @@ docker compose exec -T db psql -U postgres -d family -c "SELECT entity, version,
 
 `parent`、`adoptive`、`step` 从家长指向孩子，`partner` 两端无方向。应用按会话检查成员资格，数据库对档案正文启用行级隔离。账号和人物分开保存。关系时期可以在页面查询，修改历史仍在数据库核对。
 
-## 开发环境备份与恢复
+## 照片和头像
 
-升级前暂停写入，确保 db 服务正在运行。每次更换文件名，避免覆盖已有备份。示例通过容器复制二进制文件，兼容 PowerShell。
+将鼠标移到人物卡片上，点击卡片边缘浮现的减号折叠对应分支。再次悬停同一张卡片，点击原位加号展开。左侧可一次展开所有已折叠的分支。触屏上按钮直接显示。
+
+选中人物，在右侧点“上传头像”，上传新照片或挑选此人的照片、相册草稿。确认圆形预览后点“保存头像”。树图、列表和人物档案显示居中裁剪的缩略图。新上传的照片默认仅维护者可见，其他账号只能看到已获授权的头像。更换和移除头像都会保留相册照片。
+
+默认 Compose 项目用 `family-tree_media` 卷存储照片。应用容器内的目录为 `/app/media/<档案ID>/<照片ID>/`，其中 `original` 为原图，`copy.jpg` 为分享副本。头像缩略图按需生成。请勿直接改动卷内文件，备份需同时保留数据库与照片。
+
+## 从第二阶段升级
+
+先暂停编辑。下列数据库单独备份只适用于尚无媒体卷的第二阶段。请将示例文件名换成新的唯一名称。
 
 ```sh
 docker compose stop app
-docker compose exec -T db pg_dump -U postgres -d family -Fc --exclude-table-data=public.login_session -f /tmp/stage1.dump
-docker compose cp db:/tmp/stage1.dump ./stage1.dump
-docker compose exec -T db rm /tmp/stage1.dump
+docker image tag family-tree-app family-tree-before-stage3
+docker compose exec -T db pg_dump -U postgres -d family -Fc --exclude-table-data=public.login_session -f /tmp/before3.dump
+docker compose cp db:/tmp/before3.dump ./before3.dump
+docker compose exec -T db pg_restore --file=/dev/null /tmp/before3.dump
+docker compose exec -T db rm /tmp/before3.dump
+docker compose up -d --build --wait
+```
+
+应用启动时按文件名在事务内执行未应用的 SQL。第三阶段的 `003_memories.sql` 增加人物资料、事件、参与人和照片。原图与分享副本在独立的 `media` 卷。迁移失败会回滚本次事务，检查日志后重试。
+
+如需回退，暂停应用，先备份第三阶段全部资料。用第二阶段源码及对应镜像在独立 Compose 项目中仅启动空数据库，将升级前的转储复制进 db 容器，用 `pg_restore -U postgres -d family --single-transaction` 从文件恢复，再启动旧应用并核对。保留原卷，单独处理升级后的新增资料及照片。
+
+## 第三阶段备份与恢复
+
+需要 Node.js 24 和 Docker Compose。在项目根目录执行，项目名按实际部署替换。整个备份期间不启动应用或其他写入程序。备份目录须尚不存在，父目录须存在。首次备份请在项目目录创建 backups 文件夹。
+
+```sh
+docker compose stop app
+node scripts/archive.mjs backup family-tree ./backups/family-backup-01
 docker compose start app
 ```
 
-转储包含账号密码散列、历史及人物正文，排除了会话。转储本身未加密，另存到加密的独立设备。不要提交到源码库或发送给亲友。
+确认输出“备份完成”。目录包含 `family.dump`、`media.tar` 和 `manifest.json`。转储排除会话，包含账号散列、历史和全部私密信息。照片包包括原图和草稿。脚本不加密，不要上传或提交，需另存到受保护的独立设备。检查失败请保留原卷，重新启动应用后排查，再更换目录重试。
 
-在同版本的独立空库恢复并核对。以下命令要求 `family_restore` 尚不存在，重复演练请换库名。目标环境需先用本项目初始化 db，保留默认角色 `family_app`。
+仅恢复来源可信的本机备份。以下示例使用独立的新项目名，事先确保测试端口可用。在项目根目录用第二份 Compose 配置指定恢复端口，或先在当前终端设置环境变量 `FAMILY_PORT=3226`（PowerShell 用 `$env:FAMILY_PORT="3226"`）。
 
 ```sh
-docker compose exec -T db createdb -U postgres family_restore
-docker compose cp ./stage1.dump db:/tmp/check.dump
-docker compose exec -T db pg_restore -U postgres -d family_restore --single-transaction /tmp/check.dump
-docker compose exec -T db rm /tmp/check.dump
-docker compose exec -T db psql -U postgres -d family_restore -c "SELECT (SELECT count(*) FROM person) people, (SELECT count(*) FROM relationship) edges, (SELECT count(*) FROM revision) revisions, (SELECT count(*) FROM login_session) sessions;"
-docker compose run --rm --no-deps -e PGDATABASE=family_restore -e PORT=3212 -p 127.0.0.1:3212:3212 app
+docker image tag family-tree-app family-recovery-app
+docker compose -p family-recovery up -d --wait db
+node scripts/archive.mjs restore family-recovery ./backups/family-backup-01
+docker compose -p family-recovery up -d --no-build --wait
 ```
 
-打开 [恢复副本](http://127.0.0.1:3212/)，用备份时的账号登录并核对。按 Ctrl+C 结束副本。正式库仍在原端口，副本修改不会同步。演练库仍含敏感资料，应按原库标准保护。
+打开 [恢复副本](http://127.0.0.1:3226/)，用原账号登录核对人物、原图、口述和权限。完成后运行 `docker compose -p family-recovery stop`，清除刚才设置的端口变量。脚本拒绝写入非空目标。中途失败时不得启动不完整副本，改用新空项目重试。校验清单用于发现文件损坏，不能证明备份来源。
 
-## 开发及回退
+## 开发
 
-网页使用 React、TypeScript、Vite，Fastify 同源提供网页和 `/api/v1` 接口。接口清单见 [OpenAPI](http://127.0.0.1:3210/api/v1/openapi.json)。用 Node.js 24 LTS 在本机执行 `npm ci`、`npm run check` 和 `npm run build`。应用通过 Compose 连接 PostgreSQL，无需暴露数据库端口。
-
-启动时按文件名顺序在事务内执行 `migrations/` 中未应用的 SQL，记录在 `schema_migration`。第二阶段的 `002_kinship.sql` 保留已有关系和版本，旧关系默认私密，年份未知。迁移失败会回滚本次事务，检查日志并修复后重启。
-
-回退时先停止写入并单独备份当前库。用上一版源码与匹配镜像，在单独库恢复升级前的备份，按上节核对。新镜像会自动升级旧库，核对回退副本时请使用第一阶段镜像。确认新增资料已处理后，再将 Compose 中应用的 `PGDATABASE` 指向核对过的库并重建应用容器。保留原卷，避免直接删表或覆盖新数据。
+Node.js 24 LTS 下运行 `npm ci`、`npm run check` 和 `npm run build`。应用通过 Compose 连接 PostgreSQL。接口清单见 [OpenAPI](http://127.0.0.1:3210/api/v1/openapi.json)。

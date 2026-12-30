@@ -109,12 +109,15 @@ p[role=alert] { color:#b32630; margin:14px 0; font-weight:500 }
 .row[aria-pressed=true] { background:#eef4ff }
 .row .identity > * { white-space:normal; overflow-wrap:anywhere }
 .row .center { position:static; order:2; margin-left:auto; flex:none }
+.person-node { position:absolute; transform:translate(-50%,-50%) }
+.person-node:hover,.person-node:focus-within { z-index:2 }
 .card {
-  position:absolute; transform:translate(-50%,-50%); gap:11px; text-align:left;
+  position:relative; width:100%; height:100%; text-align:left;
   border-radius:14px; box-shadow:0 4px 10px #213c670d; border-color:#d5deeb
 }
 .card[aria-pressed=true] { border:2px solid var(--blue); box-shadow:0 0 0 4px #2459d71a }
 .center { position:absolute; top:-13px; padding:1px 11px; border-radius:10px; background:var(--blue); color:white; font-size:12px }
+.card .center { left:10px }
 .avatar {
   width:40px; height:40px; border-radius:50%; background:#e5edff; color:#335fb9; flex:none;
   display:grid; place-items:center; font-size:18px; font-weight:600
@@ -126,12 +129,43 @@ p[role=alert] { color:#b32630; margin:14px 0; font-weight:500 }
 .identity b { font-size:16px }
 .card .identity small { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; line-height:1.35 }
 .card { padding:8px 10px; gap:8px }
-.card .avatar { width:34px; height:34px; font-size:16px }
+.card .avatar { width:48px; height:48px; font-size:21px }
+.diagram .fold-point {
+  position:absolute; padding:0; border:0; border-radius:50%; background:transparent;
+  min-height:0; color:white; pointer-events:none; z-index:1
+}
+.fold-point span {
+  pointer-events:none; flex:none; opacity:0; transition:opacity .12s;
+  display:grid; place-items:center; width:25px; height:25px; border-radius:50%;
+  background:var(--blue); border:2px solid white; box-shadow:0 2px 7px #16367438
+}
+.diagram .fold-point svg { stroke:currentColor; stroke-width:2.5 }
+.fold-point[aria-expanded=false]::before {
+  content:''; position:absolute; border:2px solid var(--blue); background:white;
+  width:7px; height:7px; border-radius:50%; z-index:-1
+}
+.person-node:hover .fold-point,.person-node:has(:focus-visible) .fold-point { pointer-events:auto }
+.person-node:hover .fold-point span,.person-node:has(:focus-visible) .fold-point span { opacity:1 }
+@media (hover:none) {
+  .diagram .fold-point { pointer-events:auto }
+  .fold-point span { width:22px; height:22px; opacity:1 }
+}
+.avatar img { display:block; width:100%; height:100%; min-width:0; min-height:0; object-fit:cover; border-radius:50% }
+.avatar { grid-template-columns:100%; grid-template-rows:100% }
 aside { width:clamp(285px,22vw,340px); padding:16px 20px; border-left:1px solid var(--edge); overflow-wrap:anywhere }
 aside .plain { margin-right:-8px }
 .profile { gap:14px; margin:24px 0 }
 .profile .avatar { width:58px; height:58px; font-size:24px }
 .profile h2 { font-size:22px }
+.portrait-action { padding-left:0 }
+.portrait-dialog { overflow-wrap:anywhere }
+.portrait-dialog .avatar { width:128px; height:128px; margin:20px auto; font-size:42px }
+.portrait-dialog input[type=file] { padding:8px; font-size:14px }
+.portrait-dialog .gallery { display:flex; flex-wrap:wrap; gap:8px }
+.portrait-dialog .gallery button { width:64px; height:64px; padding:3px }
+.portrait-dialog .gallery button[aria-pressed=true] { border:2px solid var(--blue) }
+.portrait-dialog .gallery img { width:100%; height:100%; object-fit:cover; border-radius:8px }
+.portrait-dialog .actions { flex-wrap:wrap }
 .relative { width:100%; padding:10px 4px; border:none; border-top:1px solid var(--edge); border-radius:0; justify-content:flex-start; text-align:left }
 .relative small { width:58px; flex:none }
 .relative b { min-width:0; overflow-wrap:anywhere }

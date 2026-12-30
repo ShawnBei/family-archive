@@ -8,7 +8,7 @@ import { transaction, missing, Problem } from './db.js'
 
 type Change = (client: PoolClient, identity: Identity) => Promise<string>
 
-async function access<Result>(request: FastifyRequest, work: (client: PoolClient, identity: Identity) => Promise<Result>) {
+export async function access<Result>(request: FastifyRequest, work: (client: PoolClient, identity: Identity) => Promise<Result>) {
   return transaction(async client => {
     const identity = await identify(client, request)
     if (!identity) throw new Problem(401, '请重新登录。')
@@ -26,10 +26,11 @@ async function access<Result>(request: FastifyRequest, work: (client: PoolClient
   })
 }
 
-function change(request: FastifyRequest, write: Change) {
+export function change(request: FastifyRequest, write: Change) {
   return access(request, async (client, identity) => {
     const key = request.headers['idempotency-key']
-    const hash = digest(JSON.stringify([request.method,request.url,request.headers['if-match'],request.body]))
+    const body = Buffer.isBuffer(request.body) ? digest(request.body) : request.body
+    const hash = digest(JSON.stringify([request.method,request.url,request.headers['if-match'],body]))
     const params = [identity.archiveId, identity.accountId, key]
     const prior = await client.query(`
       SELECT digest, result_id FROM write_request WHERE archive_id=$1 AND account_id=$2 AND request_key=$3`, params)
@@ -102,14 +103,19 @@ const viewFields = {
 const edgeFields = `id,kind,source,target,version,start_year AS "startYear",end_year AS "endYear",
   end_reason AS "endReason",evidence,private`
 
-function checkVersion(request: FastifyRequest, version: number) {
+export { uuid, params, headers, versioned, yearField }
+
+export function checkVersion(request: FastifyRequest, version: number) {
   if (request.headers['if-match'] !== '"' + version + '"') throw new Problem(412,'记录已更新，请刷新后核对。')
 }
 
 type Query = View & { folded?: string }
 async function graph(client: PoolClient, identity: Identity, view: Query, target?: string) {
   const {archiveId,canEdit} = identity
-  const people = (await client.query<Person>('SELECT id,name,gender,version FROM person WHERE archive_id=$1 ORDER BY created_at,id',[archiveId])).rows
+  const people = (await client.query<Person>(`SELECT person.id,name,gender,person.version,photo.id AS "avatarId"
+    FROM person LEFT JOIN photograph photo ON photo.archive_id=person.archive_id
+      AND photo.person_id=person.id AND photo.is_avatar
+    WHERE person.archive_id=$1 ORDER BY person.created_at,person.id`,[archiveId])).rows
   const byId = new Map(people.map(person => [person.id,person]))
   const selfId = identity.selfId && byId.has(identity.selfId) ? identity.selfId : null
   const center = view.center ?? selfId ?? people[0]?.id ?? null
@@ -145,8 +151,13 @@ export async function treeRoutes(app: FastifyInstance) {
     type:'object',additionalProperties:false,properties:{q:{type:'string',maxLength:64}}
   }}}, request => access(request,async (client,{archiveId}) => {
     const query = request.query.q?.trim().normalize('NFKC').toLowerCase() ?? ''
-    const {rows} = await client.query<Person>('SELECT id,name,gender,version FROM person WHERE archive_id=$1 ORDER BY created_at,id',[archiveId])
-    return rows.filter(person => person.name.normalize('NFKC').toLowerCase().includes(query))
+    const {rows} = await client.query<Person & {aliases:string}>(`
+      SELECT person.id,name,gender,person.version,
+        concat_ws(' ',fields->>'aliases',fields->>'nickname') AS aliases
+      FROM person LEFT JOIN biography USING (archive_id,id)
+      WHERE person.archive_id=$1 ORDER BY person.created_at,person.id`,[archiveId])
+    return rows.filter(person => [person.name,person.aliases].some(value =>
+      value.normalize('NFKC').toLowerCase().includes(query))).map(({aliases,...person}) => person)
   }))
 
   app.get<{ Querystring: View & {from:string;to:string} }>('/paths',{schema:{querystring:{

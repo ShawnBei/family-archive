@@ -1,0 +1,62 @@
+.memory-links { border-top:1px solid var(--edge); padding-top:8px }
+.memory-links button { width:100%; justify-content:start; border:none; padding:6px 8px; gap:12px }
+@media(min-width:821px) and (max-height:850px) {
+  .sidebar { gap:8px; padding-block:12px }
+  .sidebar .brand { padding-bottom:8px }
+  .sidebar .tools { gap:5px; padding-top:8px }
+  .sidebar .nav-info { padding-top:4px }
+}
+.memory-links svg,.memory-heading svg { color:var(--blue) }
+.memories { width:min(900px,95vw); height:min(860px,92dvh); padding:0 32px 32px; overflow-wrap:anywhere; overscroll-behavior:contain }
+.memory-heading { position:sticky; top:0; z-index:2; padding:14px 0; background:white; border-bottom:1px solid var(--edge); margin-bottom:18px }
+.memory-heading h2,.memory-tools,.memory-tabs,.places,.memories .check,.memories .file,.thumbnails { display:flex; gap:10px; align-items:center }
+.memory-heading button { min-width:44px }
+.memory-tabs { gap:4px; padding:4px; background:#f0f5fa; border-radius:12px }
+.memory-tabs button { flex:1; background:none; border:none; color:var(--muted); padding:6px }
+.memory-tabs [aria-pressed=true] { background:white; color:var(--blue); box-shadow:0 1px 6px #22346612 }
+.memory-tools { margin:20px 0; flex-wrap:wrap }
+.memory-tools select,.memories .between select { margin:0; width:auto; min-width:0; max-width:100%; flex:1; min-height:44px; padding:8px }
+.memory-tools button,.memories .file { margin:0 0 0 auto }
+.memories .file { position:relative; cursor:pointer; padding:10px 14px; background:var(--blue); color:white; border-radius:10px }
+.file input { position:absolute; inset:0; opacity:0; cursor:pointer; margin:0; min-height:0 }
+.file:focus-within { outline:3px solid #8cb2fb }
+.memories .notice { background:#f0f6ff; padding:10px; color:#285894; margin:12px 0; border-radius:8px }
+.timeline { margin:20px 0 0 8px; padding-left:24px; border-left:2px solid #d6e2fa }
+.timeline article,.gallery article { border:1px solid var(--edge); border-radius:14px; padding:14px 18px; margin:0 0 16px; position:relative }
+.timeline article::before { content:""; position:absolute; top:27px; left:-31px; width:12px; height:12px; border-radius:50%; background:var(--blue); box-shadow:0 0 0 4px #edf3ff }
+.timeline h3 { margin:4px 0 }
+.timeline .between button { flex:none }
+.timeline p,.story,.places { margin:8px 0; white-space:pre-wrap }
+.places { background:#eaf7f3; color:#216b5b; border-radius:9px; padding:10px 14px; width:fit-content; max-width:100% }
+.places span { color:#875b22 }
+.bio dl > div { display:flex; border-bottom:1px solid var(--edge); padding:10px 0 }
+.bio dt { color:var(--muted); width:86px; flex:none }
+.bio dd { margin:0; white-space:pre-wrap }
+.thumbnails { flex-wrap:wrap }
+.thumbnails img { width:96px; height:72px; border-radius:8px; object-fit:cover; margin-top:8px }
+.gallery { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr)); gap:12px; margin-top:16px }
+.gallery article { padding:12px; margin:0 }
+.gallery img { width:100%; aspect-ratio:4/3; border-radius:9px; object-fit:cover }
+.gallery a { color:var(--blue); font-size:14px }
+.memories .preview { margin:18px auto; display:block; max-height:32dvh; max-width:100%; border-radius:10px }
+.memory-form { max-width:680px; margin:auto }
+.memory-form h2 { margin-bottom:14px }
+.form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 16px }
+.form-grid label { margin:10px 0; min-width:0 }
+.memory-form textarea { width:100%; border:1px solid #d2dcea; border-radius:10px; padding:10px; min-height:96px; font:400 15px/1.6 system-ui; resize:vertical; margin-top:6px }
+.memories .check { font-weight:400; margin:6px 0; gap:6px; min-height:40px }
+.check input { width:18px; height:18px; min-height:0; margin:0; flex:none }
+.actor { display:grid; align-items:center; grid-template-columns:1fr 1fr auto auto; gap:8px; margin-bottom:8px }
+.actor input,.actor select { min-width:0; margin:0 }
+@media(max-width:620px) {
+  .memories { padding:0 15px 20px; max-width:100%; width:100%; height:96dvh }
+  .memory-tabs button { font-size:14px; padding:2px }
+  .memory-tools { flex-wrap:wrap }
+  .memory-tools select { flex-basis:45% }
+  .memory-tools .primary,.memories .file { width:100%; justify-content:center }
+  .form-grid { grid-template-columns:1fr }
+  .actor { grid-template-columns:1fr 1fr; padding:10px; background:#f5f8fc }
+  .timeline { padding-left:15px }
+  .timeline article::before { left:-22px }
+  .timeline article { padding:10px }
+}

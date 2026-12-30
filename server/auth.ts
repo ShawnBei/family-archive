@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { PoolClient } from 'pg'
 import { pool, transaction, Problem } from './db.js'
 
-export const digest = (value: string) => createHash('sha256').update(value).digest('hex')
+export const digest = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
 const sessionHash = (request: FastifyRequest) => digest(request.cookies.family || '')
 const randomToken = () => randomBytes(32).toString('base64url')
 const lifetime = 12 * 60 * 60

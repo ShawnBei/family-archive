@@ -206,6 +206,7 @@ export function layout(people:Person[], edges:Edge[], visible: {people:Person[];
     const start = points.get(edge.source)!
     const end = points.get(edge.target)!
     let path: string
+    let joint: number | undefined
     let label = ''
     let left = (start.left+end.left)/2
     const route = routes.get(edge.id)
@@ -235,14 +236,14 @@ export function layout(people:Person[], edges:Edge[], visible: {people:Person[];
         visible.edges.some(link => link.kind === 'parent' && link.target === edge.target &&
           link.source === (item.source === edge.source ? item.target : item.source)))
       const other = partner && points.get(partner.source === edge.source ? partner.target : partner.source)
-      const joint = edge.kind === 'parent' && other?.top === start.top && Math.abs(other.left-start.left) === spacing
+      joint = edge.kind === 'parent' && other?.top === start.top && Math.abs(other.left-start.left) === spacing
         ? (start.left+other.left)/2 : start.left + (route?.port ?? 0)
       if (Math.abs(start.top-end.top)>rowHeight) {
         const side = start.left + spacing/2
         path = `M${joint} ${start.top}V${start.top+80}H${side}V${end.top-80}H${end.left}V${end.top}`
       } else path = `M${joint} ${start.top}V${top}H${end.left}V${end.top}`
     }
-    return { id:edge.id,kind:edge.kind,path,label,left,top }
+    return { id:edge.id,kind:edge.kind,path,label,left,top,joint }
   })
   return { width,height,points:Object.fromEntries(visible.people.map(person => [person.id,points.get(person.id)!])),wires }
 }

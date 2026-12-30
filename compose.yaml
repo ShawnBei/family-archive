@@ -30,12 +30,14 @@ services:
       PGHOST: db
       PGUSER: family_app
       PGDATABASE: family
+      FAMILY_MEDIA: /app/media
       PGPASSWORD_FILE: /auth/password
       PORT: ${FAMILY_PORT:-3210}
     ports:
       - "127.0.0.1:${FAMILY_PORT:-3210}:${FAMILY_PORT:-3210}"
     volumes:
       - auth:/auth:ro
+      - media:/app/media
     depends_on:
       db:
         condition: service_healthy
@@ -51,3 +53,4 @@ networks:
 volumes:
   database:
   auth:
+  media:
