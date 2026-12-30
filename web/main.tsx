@@ -64,6 +64,8 @@ function App() {
       if (reason instanceof ApiError && reason.status === 401 && session?.login) {
         setSession({ initialized:true, login:null })
         setTree(undefined)
+        setQuery('')
+        pending.current = null
       }
       setError(reason instanceof ApiError ? reason.message : '连接失败，请检查服务后重试。')
     } finally { setBusy(false) }
@@ -75,11 +77,16 @@ function App() {
   }
 
   useEffect(() => { run(async () => open(await api('/session'))) }, [])
+  const [query,setQuery] = useState('')
+  async function navigate(next: string) {
+    setTree(await api<Tree>('/tree' + next))
+    setQuery(next)
+  }
   const save: Save = async (path,body,version) => {
     const input = JSON.stringify({path,body,version})
     if (pending.current?.input !== input) pending.current = { input, key: crypto.randomUUID() }
     await api(path,body,version,pending.current.key)
-    setTree(await api<Tree>('/tree'))
+    await navigate(query)
     pending.current = null
   }
 
@@ -92,20 +99,23 @@ function App() {
   function logout() {
     run(async () => {
       await open(await api('/logout',{}))
+      setQuery('')
       pending.current = null
     })
   }
-  return <>
-    <header><div className="bar">
+  const masthead = <div className="bar">
       <div className="brand"><span><Network size={23}/></span>家族档案</div>
       {session?.login ? <div className="account">
         <span>{session.login}</span><button disabled={busy} onClick={logout}><LogOut size={16}/>退出</button>
       </div> : <span className="private"><LockKeyhole size={15}/>仅本机访问</span>}
-    </div></header>
+    </div>
+  return <>
+    {!tree?.center && <header>{masthead}</header>}
     {!session || (session.login && !tree) ? <main className="welcome">{error ? <div><p role="alert">{error}</p>
       <button onClick={() => location.reload()}>重新连接</button></div> : '正在打开档案…'}</main>
-      : !tree?.selfId ? <Welcome key={session.login} {...{session,busy,error,enter}}/>
-      : <FamilyTree {...{tree,busy,error,save,run}} clear={() => setError('')}/>}
+      : !tree || (!tree.center && tree.canEdit) ? <Welcome key={session.login} {...{session,busy,error,enter}}/>
+      : !tree.center ? <main className="welcome">暂无可查看的档案。</main>
+      : <FamilyTree {...{tree,busy,error,save,run,navigate,masthead}} clear={() => setError('')}/>}
   </>
 }
 

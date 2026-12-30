@@ -16,7 +16,7 @@ const app = Fastify({
 await migrate()
 await app.register(cookie)
 await app.register(rateLimit, { global: false })
-await app.register(swagger, { openapi: { info: { title: '家族档案', version: '0.1.0' } } })
+await app.register(swagger, { openapi: { info: { title: '家族档案', version: '0.2.0' } } })
 
 app.addHook('onRequest', async (request, reply) => {
   reply.header('Cache-Control','private, no-store')

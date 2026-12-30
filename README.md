@@ -1,10 +1,10 @@
-# 家族档案 · 第一阶段
+# 家族档案 · 第二阶段
 
-本机单家庭、单管理员试用版。打开 [家族档案](http://127.0.0.1:3210/)，首次使用自行创建账号，密码至少 10 个字符。请妥善保存密码，目前没有找回流程。优先使用虚构资料试用。
+本机单家庭、单管理员试用版，支持限定范围的只读账号。打开 [家族档案](http://127.0.0.1:3210/)，首次使用自行创建账号，密码至少 10 个字符。请妥善保存密码，目前没有找回流程。优先使用虚构资料试用。
 
 ## 启动和停止
 
-在项目根目录运行命令。需要 Docker Desktop 或 Docker Engine 和 Compose v2 以上版本。当前电脑已有构建好的镜像，可离线启动。
+在项目根目录运行命令。需要 Docker Desktop 或 Docker Engine 和 Compose v2 以上版本。**从第一阶段升级前**按下方备份步骤停止应用并导出旧库，暂不重启旧应用。保留旧镜像，可先运行 `docker image tag family-tree-app family-tree-before-stage2`。构建并启动第二阶段用 `docker compose up -d --build --wait`，本机离线构建方法见[第二阶段验收记录](docs/第二阶段验收记录.md)。只有构建过当前版本后才可省略构建。
 
 ```sh
 docker compose up -d --no-build --wait
@@ -23,7 +23,11 @@ docker compose ps
 
 新建“林禾”，选中本人后点“添加亲属”，分别新增父亲“林川”和母亲“许宁”。姓名可以是暂称，选“家长（性别未知）”无需指定性别。点击人卡后从详情修改姓名，或为选中人物添加亲属。选择已有成员时，“家长”指已有成员是所选人物的家长。蓝灰实线表示亲子，棕色虚线表示伴侣。同名人物用序号区分。
 
-完整流程见[验收记录](docs/第一阶段验收记录.md)。以下数据库核对命令具有本机管理权限，结果可能包含隐私，请勿对外分享。
+选人只切换档案，点击“设为中心”切换称谓起点。切换中心或筛选时保留原有排位，新的亲属记录、年份和访问权限变化可能改变布局。按住鼠标拖动图谱，用滚轮围绕指针缩放。右下角可以定位当前中心或显示全图。左侧导航与右侧详情都可以收起。
+
+“修改人物”可补性别。“添加亲属”可选择收养、继亲或婚配，展开“时期、依据和可见范围”填写起止年份和来源。新关系默认私密。查看过去的关系时输入年份并点“查看”，清空年份后再点“查看”返回当前。姓名搜索覆盖该账号获准的人物，列表和树图共用同一套筛选。
+
+完整流程见[第二阶段验收记录](docs/第二阶段验收记录.md)。以下数据库核对命令具有本机管理权限，结果可能包含隐私，请勿对外分享。
 
 ```sh
 docker compose exec -T db psql -U postgres -d family -c "SELECT name, gender, version FROM person ORDER BY created_at;"
@@ -31,7 +35,7 @@ docker compose exec -T db psql -U postgres -d family -c "SELECT src.name AS sour
 docker compose exec -T db psql -U postgres -d family -c "SELECT entity, version, before_value->>'name' AS old_name, after_value->>'name' AS new_name FROM revision ORDER BY created_at;"
 ```
 
-`parent` 从家长指向孩子，`partner` 两端无方向。应用按会话检查成员资格，数据库对档案正文启用行级隔离。账号和人物分开保存。历史只在数据库核对。
+`parent`、`adoptive`、`step` 从家长指向孩子，`partner` 两端无方向。应用按会话检查成员资格，数据库对档案正文启用行级隔离。账号和人物分开保存。关系时期可以在页面查询，修改历史仍在数据库核对。
 
 ## 开发环境备份与恢复
 
@@ -64,4 +68,6 @@ docker compose run --rm --no-deps -e PGDATABASE=family_restore -e PORT=3212 -p 1
 
 网页使用 React、TypeScript、Vite，Fastify 同源提供网页和 `/api/v1` 接口。接口清单见 [OpenAPI](http://127.0.0.1:3210/api/v1/openapi.json)。用 Node.js 24 LTS 在本机执行 `npm ci`、`npm run check` 和 `npm run build`。应用通过 Compose 连接 PostgreSQL，无需暴露数据库端口。
 
-启动时按文件名顺序在事务内执行 `migrations/` 中未应用的 SQL，记录在 `schema_migration`。已执行的文件不再修改。首版为新库建表，没有前一版业务表。迁移失败会回滚本次事务，检查日志并修复后重启。此前若升级过应用，回退时先停止写入并单独备份当前库，使用上一版源码与匹配镜像，在单独库恢复升级前的备份，按上节核对。确认新增资料已处理后，再将 Compose 中应用的 `PGDATABASE` 指向核对过的库并重建应用容器。保留原卷，避免直接删表或覆盖新数据。
+启动时按文件名顺序在事务内执行 `migrations/` 中未应用的 SQL，记录在 `schema_migration`。第二阶段的 `002_kinship.sql` 保留已有关系和版本，旧关系默认私密，年份未知。迁移失败会回滚本次事务，检查日志并修复后重启。
+
+回退时先停止写入并单独备份当前库。用上一版源码与匹配镜像，在单独库恢复升级前的备份，按上节核对。新镜像会自动升级旧库，核对回退副本时请使用第一阶段镜像。确认新增资料已处理后，再将 Compose 中应用的 `PGDATABASE` 指向核对过的库并重建应用容器。保留原卷，避免直接删表或覆盖新数据。

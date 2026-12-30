@@ -1,6 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { PoolClient } from 'pg'
-import { relationNames, type Relation, type Tree } from '../shared/model.js'
+import { relationNames, scopes, type Edge, type Person, type Relation, type Tree, type View } from '../shared/model.js'
+import { explore, type Label } from './kinship.js'
+import { layout } from './layout.js'
 import { digest, identify, type Identity } from './auth.js'
 import { transaction, missing, Problem } from './db.js'
 
@@ -11,14 +13,16 @@ async function access<Result>(request: FastifyRequest, work: (client: PoolClient
     const identity = await identify(client, request)
     if (!identity) throw new Problem(401, '请重新登录。')
     const { archiveId, accountId } = identity
-    const writing = request.method !== 'GET'
+    const writing = !['GET','HEAD'].includes(request.method)
     await client.query('SELECT FROM archive WHERE id=$1 FOR ' + (writing ? 'UPDATE' : 'SHARE'), [archiveId])
     const member = await client.query(`
-      SELECT self_id FROM membership WHERE archive_id=$1 AND account_id=$2 AND active AND role='admin'
+      SELECT self_id,role FROM membership WHERE archive_id=$1 AND account_id=$2 AND active
       FOR SHARE`, [archiveId, accountId])
     if (!member.rowCount) throw missing()
     await client.query("SELECT set_config('family.archive_id',$1,true), set_config('family.account_id',$2,true)", [archiveId,accountId])
-    return work(client, { ...identity, selfId: member.rows[0].self_id })
+    const canEdit = member.rows[0].role === 'admin'
+    if (writing && !canEdit) throw new Problem(403,'此账号仅可查看。')
+    return work(client, { ...identity, canEdit, selfId: member.rows[0].self_id })
   })
 }
 
@@ -39,16 +43,24 @@ function change(request: FastifyRequest, write: Change) {
   })
 }
 
-async function createPerson(client: PoolClient, archiveId: string, name: string, relation?: Relation): Promise<string> {
-  const gender = relation === 'father' ? 'male' : relation === 'mother' ? 'female' : null
+async function createPerson(client: PoolClient, archiveId: string, name: string, gender: Person['gender'] = null): Promise<string> {
   const result = await client.query('INSERT INTO person(archive_id,name,gender) VALUES ($1,$2,$3) RETURNING id',
     [archiveId,name.trim(),gender])
   return result.rows[0].id
 }
 
-async function link(client: PoolClient, archiveId: string, anchor: string, relative: string, relation: Relation) {
+type Period = Pick<Edge,'startYear'|'endYear'|'private'|'endReason'|'evidence'>
+
+function details(body: Partial<Period>) {
+  if (body.startYear && body.endYear && body.endYear <= body.startYear)
+    throw new Problem(422,'结束年应晚于开始年。')
+  return [body.startYear,body.endYear,body.endReason?.trim() ?? '',body.evidence?.trim() ?? '',body.private ?? true]
+}
+
+async function link(client: PoolClient, archiveId: string, relative: string, body: Relative) {
+  const {anchor,relation} = body
   if (anchor === relative) throw new Problem(422, '不能将同一个人关联到自己。')
-  const kind = relation === 'partner' ? 'partner' : 'parent'
+  const kind = relation === 'partner' ? 'partner' : body.kind ?? 'parent'
   const [source,target] = kind === 'partner' ? [anchor,relative].sort()
     : relation === 'child' ? [anchor,relative] : [relative,anchor]
 
@@ -64,30 +76,95 @@ async function link(client: PoolClient, archiveId: string, anchor: string, relat
     if (descendants.rowCount) throw new Problem(422, '这会让一个人成为自己的祖先，请核对亲子方向。')
   }
   const inserted = await client.query(`
-    INSERT INTO relationship(archive_id,kind,source,target) VALUES ($1,$2,$3,$4)
-    ON CONFLICT DO NOTHING`, [archiveId,kind,source,target])
+    INSERT INTO relationship(archive_id,kind,source,target,start_year,end_year,end_reason,evidence,private)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+    ON CONFLICT DO NOTHING`, [archiveId,kind,source,target,...details(body)])
   if (!inserted.rowCount) throw new Problem(409, '这条关系已经记下了。')
 }
 
 const uuid = { type: 'string', format: 'uuid', pattern: '^[0-9a-f-]{36}$' }
 const nameField = { type: 'string', minLength: 1, maxLength: 64, pattern: '\\S' }
-const named = { type: 'object', required: ['name'], additionalProperties: false, properties: { name: nameField } }
+const gender = { enum: ['male','female',null] }
+const named = { type: 'object', required: ['name'], additionalProperties: false, properties: { name: nameField, gender } }
 const headers = { type: 'object', required: ['idempotency-key'], properties: { 'idempotency-key': uuid } }
+const versioned = { ...headers, required: [...headers.required, 'if-match'],
+  properties: { ...headers.properties, 'if-match': { type: 'string', pattern: '^"[0-9]{1,9}"$' } } }
+const yearField = { anyOf:[{type:'integer',minimum:1,maximum:9999},{type:'null'}] }
+const period = {
+  startYear:yearField,endYear:yearField,private:{type:'boolean'},
+  evidence:{type:'string',maxLength:240},endReason:{type:'string',maxLength:80}
+}
+const params = { type: 'object', properties: { id: uuid }, required: ['id'] }
+const viewFields = {
+  scope:{type:'string',enum:Object.keys(scopes)},year:{type:'string',pattern:'^[1-9][0-9]{0,3}$'},
+  up:{type:'string',pattern:'^[0-6]$'},down:{type:'string',pattern:'^[0-6]$'}
+}
+const edgeFields = `id,kind,source,target,version,start_year AS "startYear",end_year AS "endYear",
+  end_reason AS "endReason",evidence,private`
 
-type Relative = { anchor: string; relation: Relation } & ({ name: string } | { existingId: string })
+function checkVersion(request: FastifyRequest, version: number) {
+  if (request.headers['if-match'] !== '"' + version + '"') throw new Problem(412,'记录已更新，请刷新后核对。')
+}
+
+type Query = View & { folded?: string }
+async function graph(client: PoolClient, identity: Identity, view: Query, target?: string) {
+  const {archiveId,canEdit} = identity
+  const people = (await client.query<Person>('SELECT id,name,gender,version FROM person WHERE archive_id=$1 ORDER BY created_at,id',[archiveId])).rows
+  const byId = new Map(people.map(person => [person.id,person]))
+  const selfId = identity.selfId && byId.has(identity.selfId) ? identity.selfId : null
+  const center = view.center ?? selfId ?? people[0]?.id ?? null
+  if ((center && !byId.has(center)) || (target && !byId.has(target))) throw missing()
+  const year = Number(view.year ?? new Date().getFullYear())
+  const edges = (await client.query<Edge>(`SELECT ${edgeFields},
+    kind='partner' AND EXISTS (
+      SELECT FROM relationship previous WHERE previous.archive_id=record.archive_id
+        AND previous.kind='partner' AND previous.end_year <= record.start_year
+        AND (previous.source IN (record.source,record.target) OR previous.target IN (record.source,record.target))
+    ) AS remarried FROM relationship record
+    WHERE archive_id=$1 AND (start_year IS NULL OR start_year <= $2) AND (end_year IS NULL OR end_year > $2)
+    ORDER BY created_at,id`,[archiveId,year])).rows
+  const labels = (await client.query<Label>('SELECT edges,label,version FROM kin_label WHERE archive_id=$1 AND speaker=$2',[archiveId,center])).rows
+  const result = center ? explore(people,edges,labels,center,view.scope ?? 'all',
+    Number(view.up ?? 2),Number(view.down ?? 2),new Set(view.folded?.split(',')),target ? Infinity : Number(view.limit ?? 80))
+    : {people:[],edges:[],more:false,truncated:false}
+  return {tree:{selfId,canEdit,center,...result},byId,edges}
+}
+
+type Relative = { anchor: string; relation: Relation; kind?: Edge['kind']; gender?: Person['gender'] }
+  & Partial<Period> & ({ name: string } | { existingId: string })
 
 export async function treeRoutes(app: FastifyInstance) {
-  app.get('/tree', { schema: { querystring: { type: 'object', additionalProperties: false, properties: {} } } },
-    request => access<Tree>(request, async (client, { archiveId, selfId }) => {
-      const people = await client.query('SELECT id,name,gender,version FROM person WHERE archive_id=$1 ORDER BY created_at,id', [archiveId])
-      const edges = await client.query('SELECT id,kind,source,target FROM relationship WHERE archive_id=$1 ORDER BY created_at,id', [archiveId])
-      return { selfId, people: people.rows, edges: edges.rows }
+  app.get<{ Querystring: Query }>('/tree', { schema: { querystring: { type: 'object', additionalProperties: false,
+    properties: { ...viewFields,center:uuid,folded:{type:'string',maxLength:4096},limit:{type:'string',pattern:'^[1-9][0-9]{0,2}$'} } } } },
+    request => access<Tree>(request, async (client,identity) => {
+      const {tree,byId,edges} = await graph(client,identity,request.query)
+      return {...tree,drawing:layout([...byId.values()],edges,tree)}
     }))
 
-  app.post<{ Body: {name: string} }>('/people', { schema: { headers, body: named } }, request =>
+  app.get<{ Querystring: {q?:string} }>('/people',{schema:{querystring:{
+    type:'object',additionalProperties:false,properties:{q:{type:'string',maxLength:64}}
+  }}}, request => access(request,async (client,{archiveId}) => {
+    const query = request.query.q?.trim().normalize('NFKC').toLowerCase() ?? ''
+    const {rows} = await client.query<Person>('SELECT id,name,gender,version FROM person WHERE archive_id=$1 ORDER BY created_at,id',[archiveId])
+    return rows.filter(person => person.name.normalize('NFKC').toLowerCase().includes(query))
+  }))
+
+  app.get<{ Querystring: View & {from:string;to:string} }>('/paths',{schema:{querystring:{
+    type:'object',additionalProperties:false,required:['from','to'],properties:{...viewFields,from:uuid,to:uuid}
+  }}}, request => access(request,async (client,identity) => {
+    const {from,to,...view} = request.query
+    const {tree,byId,edges} = await graph(client,identity,{up:'6',down:'6',...view,center:from},to)
+    const paths = tree.people.find(person => person.id === to)?.paths ?? []
+    const relations = edges.filter(edge => (edge.source === to || edge.target === to) &&
+      (!view.scope || view.scope === 'all' || tree.edges.some(item => item.id === edge.id)))
+      .map(edge => ({edge,person:byId.get(edge.source === to ? edge.target : edge.source)!}))
+    return {from,to,person:byId.get(to),paths,truncated:tree.truncated,relations}
+  }))
+
+  app.post<{ Body: Pick<Person,'name'|'gender'> }>('/people', { schema: { headers, body: named } }, request =>
     change(request, async (client, { archiveId, accountId, selfId }) => {
       if (selfId) throw new Problem(409, '已建立本人档案，请刷新页面。')
-      const id = await createPerson(client, archiveId, request.body.name)
+      const id = await createPerson(client, archiveId, request.body.name,request.body.gender)
       await client.query('UPDATE membership SET self_id=$1 WHERE archive_id=$2 AND account_id=$3', [id,archiveId,accountId])
       return id
     }))
@@ -95,7 +172,8 @@ export async function treeRoutes(app: FastifyInstance) {
   app.post<{ Body: Relative }>('/relatives', {
     schema: { headers, body: {
       type: 'object', required: ['anchor','relation'], additionalProperties: false,
-      properties: { anchor: uuid, relation: { type: 'string', enum: Object.keys(relationNames) }, name: nameField, existingId: uuid },
+      properties: { anchor: uuid, relation: { type: 'string', enum: Object.keys(relationNames) }, name: nameField, existingId: uuid,
+        gender,kind:{enum:['parent','adoptive','step']},...period },
       oneOf: [{ required: ['name'] }, { required: ['existingId'] }]
     } }
   }, request => change(request, async (client, { archiveId }) => {
@@ -107,30 +185,60 @@ export async function treeRoutes(app: FastifyInstance) {
     if ('existingId' in body && (body.relation === 'father' || body.relation === 'mother')) {
       throw new Problem(400, '关联已有成员时请选择家长。')
     }
-    const id = 'existingId' in body ? body.existingId : await createPerson(client,archiveId,body.name,body.relation)
-    await link(client,archiveId,body.anchor,id,body.relation)
+    const sex = body.relation === 'father' ? 'male' : body.relation === 'mother' ? 'female' : body.gender
+    const id = 'existingId' in body ? body.existingId : await createPerson(client,archiveId,body.name,sex)
+    await link(client,archiveId,id,body)
     return id
   }))
 
-  app.patch<{ Body: {name: string}; Params: {id: string} }>('/people/:id', {
+  app.patch<{ Body: Pick<Person,'name'|'gender'>; Params: {id: string} }>('/people/:id', {
     schema: {
-      params: { type: 'object', properties: { id: uuid }, required: ['id'] },
-      headers: { ...headers, required: [...headers.required, 'if-match'],
-        properties: { ...headers.properties, 'if-match': { type: 'string', pattern: '^"[1-9][0-9]{0,8}"$' } } },
+      params,headers:versioned,
       body: named
     }
   }, request => change(request, async (client, { archiveId }) => {
     const id = request.params.id
-    const current = await client.query('SELECT version,name FROM person WHERE archive_id=$1 AND id=$2', [archiveId,id])
+    const current = await client.query('SELECT version,name,gender FROM person WHERE archive_id=$1 AND id=$2', [archiveId,id])
     if (!current.rowCount) throw missing()
-    if (request.headers['if-match'] !== '"' + current.rows[0].version + '"') {
-      throw new Problem(412, '姓名已更新，请刷新后核对。')
-    }
+    checkVersion(request,current.rows[0].version)
     const name = request.body.name.trim()
-    if (name !== current.rows[0].name) {
-      await client.query('UPDATE person SET name=$1, version=version+1, updated_at=now() WHERE archive_id=$2 AND id=$3',
-        [name,archiveId,id])
+    const sex = request.body.gender === undefined ? current.rows[0].gender : request.body.gender
+    if (name !== current.rows[0].name || sex !== current.rows[0].gender) {
+      await client.query('UPDATE person SET name=$1, gender=$4, version=version+1, updated_at=now() WHERE archive_id=$2 AND id=$3',
+        [name,archiveId,id,sex])
     }
     return id
+  }))
+
+  app.patch<{Body: Period; Params:{id:string}}>('/relationships/:id',{schema:{
+    params,headers:versioned,body:{type:'object',required:Object.keys(period),additionalProperties:false,properties:period}
+  }},request => change(request,async (client,{archiveId}) => {
+    const {id} = request.params
+    const current = await client.query('SELECT version FROM relationship WHERE archive_id=$1 AND id=$2',[archiveId,id])
+    if (!current.rowCount) throw missing()
+    checkVersion(request,current.rows[0].version)
+    try {
+      await client.query(`UPDATE relationship SET start_year=$3,end_year=$4,end_reason=$5,evidence=$6,private=$7,
+        updated_at=now(),version=version+1 WHERE archive_id=$1 AND id=$2`,[archiveId,id,...details(request.body)])
+    } catch (error) {
+      if ((error as {code:string}).code === '23505') throw new Problem(409,'请核对已有关系的起止年份。')
+      throw error
+    }
+    return id
+  }))
+
+  app.patch<{Body:{from:string;to:string;edges:string[];label:string;year?:string}}>('/labels',{schema:{
+    headers:versioned,body:{type:'object',required:['from','to','edges','label'],additionalProperties:false,
+      properties:{from:uuid,to:uuid,edges:{type:'array',items:uuid,minItems:1,maxItems:12},label:{type:'string',maxLength:32},year:viewFields.year}}
+  }}, request => change(request,async (client,identity) => {
+    const {from,to,edges,label,year} = request.body
+    const {tree} = await graph(client,identity,{center:from,year,up:'6',down:'6'},to)
+    const path = tree.people.find(person => person.id === to)?.paths.find(item => item.edges.join() === edges.join())
+    if (!path) throw missing()
+    checkVersion(request,path.labelVersion ?? 0)
+    const result = await client.query(`INSERT INTO kin_label(archive_id,speaker,subject,edges,label) VALUES ($1,$2,$3,$4,$5)
+      ON CONFLICT (archive_id,speaker,subject,edges) DO UPDATE SET label=excluded.label,version=kin_label.version+1,
+      updated_at=now() RETURNING id`,[identity.archiveId,from,to,edges,label.trim()])
+    return result.rows[0].id
   }))
 }

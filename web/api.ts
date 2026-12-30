@@ -4,12 +4,12 @@ export class ApiError extends Error {
 
 export async function api<Result>(path: string, body?: object, version?: number, key?: string): Promise<Result> {
   const response = await fetch('/api/v1' + path, {
-    method: version ? 'PATCH' : body ? 'POST' : 'GET',
+    method: version !== undefined ? 'PATCH' : body ? 'POST' : 'GET',
     headers: body ? {
       'Content-Type': 'application/json',
       'X-Family-Request': '1',
       'Idempotency-Key': key ?? crypto.randomUUID(),
-      ...(version && { 'If-Match': '"' + version + '"' })
+      ...(version !== undefined && { 'If-Match': '"' + version + '"' })
     } : {},
     body: JSON.stringify(body)
   })

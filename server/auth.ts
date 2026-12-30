@@ -16,14 +16,14 @@ function derive(password: string, salt: string) {
 }
 
 type Credentials = { login: string; password: string }
-export type Identity = { archiveId: string; accountId: string; login: string; selfId: string | null }
+export type Identity = { archiveId: string; accountId: string; login: string; selfId: string | null; canEdit: boolean }
 
 export async function identify(client: PoolClient, request: FastifyRequest): Promise<Identity | undefined> {
   const { rows } = await client.query<Identity>(`
-    SELECT m.archive_id AS "archiveId", m.account_id AS "accountId", m.self_id AS "selfId", a.login
+    SELECT m.archive_id AS "archiveId", m.account_id AS "accountId", m.self_id AS "selfId", a.login, m.role='admin' AS "canEdit"
     FROM login_session s JOIN membership m USING (archive_id, account_id)
     JOIN account a ON a.id = m.account_id
-    WHERE s.token_hash = $1 AND s.expires_at > now() AND a.active AND m.active AND m.role='admin'
+    WHERE s.token_hash = $1 AND s.expires_at > now() AND a.active AND m.active
     FOR SHARE OF s, a`, [sessionHash(request)])
   return rows[0]
 }
@@ -47,7 +47,7 @@ async function authenticate(client: PoolClient, login: string, password: string)
   const { rows } = await client.query(`
     SELECT a.id AS "accountId", m.archive_id AS "archiveId", a.password_hash
     FROM account a JOIN membership m ON a.id=m.account_id
-    WHERE a.login=$1 AND a.active AND m.active AND m.role='admin'`, [login])
+    WHERE a.login=$1 AND a.active AND m.active`, [login])
   const [salt, hash] = rows[0]?.password_hash.split(':') ?? [randomToken(), '']
   const actual = await derive(password, salt)
   if (!rows.length || !timingSafeEqual(actual, Buffer.from(hash, 'hex'))) {

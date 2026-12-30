@@ -1,135 +1,204 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Check, ChevronRight, Pencil, UserRoundPlus, UsersRound, X } from 'lucide-react'
-import { relationNames, type Person, type Relation, type Tree } from '../shared/model.js'
-import { cardWidth, cardHeight, descriptor, displayName, layout, relatives } from './layout.js'
-import type { Save } from './main.js'
+import { useEffect, useLayoutEffect, type ReactNode, useRef, useState } from 'react'
+import { ChevronRight, Crosshair, Home, List, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Network, Pencil, Search, UserRoundPlus, UsersRound, X } from 'lucide-react'
+import { edgeNames, pathNames, scopes, type Detail, type Person, type Scope, type Tree, type View } from '../shared/model.js'
+import { Avatar, Diagram } from './Diagram.js'
+import { descriptor, displayName } from './layout.js'
+import { Editor, type Mode, type Props } from './Editor.js'
+import { api } from './api.js'
 
-function Avatar({ person }: { person: Person }) {
-  return <span aria-hidden="true" className={'avatar ' + (person.gender ?? '')}>{Array.from(person.name)[0]}</span>
-}
+type ViewState = View & {folded?:string}
 
-function Diagram({ tree, selected, select }: { tree: Tree; selected: Person; select: (id:string) => void }) {
-  const { width, height, points, wires } = layout(tree)
-  const current = useRef<HTMLButtonElement>(null)
+function SearchPeople({select}: {select:(id:string)=>void}) {
+  const [query,setQuery] = useState('')
+  const [results,setResults] = useState<Person[]>()
+  const [failed,setFailed] = useState(false)
   useEffect(() => {
-    const card = current.current
-    const canvas = card?.closest('.canvas')
-    if (!card || !canvas) return
-    const bounds = canvas.getBoundingClientRect()
-    const position = card.getBoundingClientRect()
-    if (position.left < bounds.left || position.right > bounds.right) {
-      canvas.scrollLeft += position.left - bounds.left - (bounds.width - position.width) / 2
-    }
-    if (position.top < bounds.top || position.bottom > bounds.bottom - 44) {
-      canvas.scrollTop += position.top - bounds.top - (bounds.height - position.height) / 2
-    }
-  },[selected.id,tree.people.length])
-  return <section className="canvas" aria-label="家族树">
-    <div className="diagram" style={{ width,height }}>
-      <svg width={width} height={height} aria-hidden="true">
-        {wires.map(wire => <path key={wire.id} d={wire.path} className={wire.kind}/>)}
-      </svg>
-      {tree.people.map(person => <button key={person.id} className="card" aria-pressed={person.id === selected.id}
-        title={displayName(tree,person)} ref={person.id === selected.id ? current : undefined}
-        onClick={() => select(person.id)} style={{...points.get(person.id), width:cardWidth,height:cardHeight}}>
-        {tree.selfId === person.id && <span className="center">中心</span>}
-        <Avatar person={person}/>
-        <span className="identity"><b>{displayName(tree,person)}</b><small>{descriptor(tree,person)}</small></span>
-      </button>)}
-    </div>
-    <div className="legend"><span/>亲子<span/>伴侣</div>
-  </section>
-}
-
-type Props = {
-  tree: Tree; busy: boolean; error: string; save: Save; clear: () => void
-  run: (action: () => Promise<void>) => void
-}
-function Editor({ person, tree, save, busy, error, run, cancel, adding }: Props & {
-  person: Person; adding: boolean; cancel: () => void
-}) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  const [existing,setExisting] = useState(false)
-  const [relation,choose] = useState<Relation>('father')
-  const [name,setName] = useState(adding ? '' : person.name)
-  const choices: Relation[] = existing ? ['parent','child','partner'] : ['father','mother','parent','child','partner']
-  useEffect(() => { dialog.current?.showModal() },[])
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const data = new FormData(event.currentTarget)
-    run(async () => {
-      if (adding) {
-        const relative = existing ? {existingId: data.get('existingId')} : {name}
-        await save('/relatives', { anchor:person.id, relation, ...relative })
-      } else await save('/people/' + person.id,{name},person.version)
-      cancel()
-    })
+    if (!query.trim()) return
+    let active = true
+    const timer = setTimeout(async () => {
+      try {
+        const people = await api<Person[]>('/people?q='+encodeURIComponent(query.trim()))
+        if (active) setResults(people)
+      } catch { if (active) setFailed(true) }
+    },180)
+    return () => { active = false; clearTimeout(timer) }
+  },[query])
+  function change(value:string) {
+    setQuery(value)
+    setResults(undefined)
+    setFailed(false)
   }
-
-  return <dialog ref={dialog} onCancel={event => { event.preventDefault(); if (!busy) cancel() }} aria-labelledby="editor-title">
-    <form onSubmit={submit}>
-      <div className="between"><h2 id="editor-title">{adding ? '添加亲属' : '修改姓名'}</h2>
-        <button type="button" className="plain" disabled={busy} onClick={cancel} aria-label="关闭"><X size={20}/></button>
-      </div>
-      {adding && <>
-        <label>{displayName(tree,person)} 的
-          <select aria-label="亲属关系" value={relation} onChange={event => choose(event.target.value as Relation)}>
-            {choices.map(value => <option key={value} value={value}>{value === 'parent' && !existing ? '家长（性别未知）' : relationNames[value]}</option>)}
-          </select>
-        </label>
-        <div className="switch">
-          {[false,true].map(option => <button key={String(option)} type="button" disabled={option && tree.people.length < 2}
-            aria-pressed={existing === option} onClick={() => {
-              setExisting(option)
-              if (option && ['father','mother'].includes(relation)) choose('parent')
-            }}>{option ? '选择已有成员' : '新增人物'}</button>)}
-        </div>
-      </>}
-      {existing ? <label>已有成员<select name="existingId" required defaultValue="">
-        <option disabled value="">请选择</option>
-        {tree.people.filter(item => item.id !== person.id).map(item =>
-          <option key={item.id} value={item.id}>{displayName(tree,item)}（{descriptor(tree,item)}）</option>)}
-      </select></label> : <label>姓名或称呼
-        <input value={name} onChange={event => setName(event.target.value)} autoFocus required maxLength={64} placeholder="可以先写小名或暂称"/>
-      </label>}
-      {!existing && adding && tree.people.some(item => item.name === name.trim()) && <p>已有同名成员，继续会新建一个人。</p>}
-      {adding && relation === 'partner' && <p>只记录伴侣关系，不会自动关联子女。</p>}
-      {error && <p role="alert">{error}</p>}
-      <div className="actions">
-        <button type="button" disabled={busy} onClick={cancel}>取消</button>
-        <button className="primary" disabled={busy || (!existing && !name.trim())}><Check size={17}/>{adding ? '确认添加' : '保存修改'}</button>
-      </div>
-    </form>
-  </dialog>
+  return <div className="search" onKeyDown={event => { if (event.key === 'Escape') change('') }}>
+    <Search size={17}/>
+    <input type="search" aria-label="搜索人物" placeholder="搜索姓名或称呼" maxLength={64} value={query} onChange={event => change(event.target.value)}/>
+    {query.trim() && <div className="matches">
+      {!results ? failed ? '查询失败，请重试' : '查找中…' : results.length ? results.map(person =>
+        <button key={person.id} onClick={() => { change(''); select(person.id) }}>{displayName({people:results},person)}</button>) : '未找到匹配人物'}
+    </div>}
+  </div>
 }
 
-export function FamilyTree(props: Props) {
-  const {tree, busy, clear, error} = props
-  const [selected,setSelected] = useState(tree.selfId!)
-  const [editor,setEditor] = useState<'add' | 'edit' | null>(null)
-  const person = tree.people.find(item => item.id === selected)!
-  const family = relatives(tree,selected)
-  function edit(mode: typeof editor) {
+export function FamilyTree(props: Props & {masthead: ReactNode; navigate:(query:string)=>Promise<void>}) {
+  const {tree,busy,clear,error,navigate,run} = props
+  const [selected,setSelected] = useState(tree.center!)
+  const [editor,setEditor] = useState<Mode | null>(null)
+  const [view,setView] = useState<ViewState>({})
+  const folds = useRef(new Map<string,string>())
+  const [locate,setLocate] = useState<{id:string}>()
+  const [navigation,showNavigation] = useState(() => !matchMedia('(max-width:820px)').matches)
+  const [list,setList] = useState(false)
+  const [open,setOpen] = useState(() => !matchMedia('(max-width:820px)').matches)
+  const [loaded,setDetail] = useState<Detail>()
+  const detail = loaded?.person.id === selected ? loaded : undefined
+  const [failed,setFailed] = useState(false)
+  const panel = useRef<HTMLElement>(null)
+  const center = tree.people.find(item => item.id === tree.center)!
+  const folded = view.folded?.split(',').filter(Boolean) ?? []
+  const person = detail?.person
+  useLayoutEffect(() => {
+    let active = true
+    setDetail(undefined)
+    setFailed(false)
+    const query = new URLSearchParams({from:tree.center!,to:selected,scope:view.scope ?? 'all',up:view.up ?? '2',down:view.down ?? '2'})
+    if (view.year) query.set('year',view.year)
+    api<Detail>('/paths?'+query).then(result => {
+      if (active) setDetail(result)
+    }).catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
+  },[tree,selected])
+  function edit(mode: Mode | null) {
     clear()
     setEditor(mode)
   }
+  function select(id:string) {
+    setSelected(id)
+    setOpen(true)
+    if (panel.current) panel.current.scrollTop = 0
+    if (matchMedia('(max-width:820px)').matches) requestAnimationFrame(() => panel.current?.focus())
+  }
+  function update(changes:ViewState) {
+    if (changes.center) {
+      folds.current.set(tree.center!,view.folded ?? '')
+      changes.folded = folds.current.get(changes.center) ?? ''
+    }
+    const next = {...view,...changes}
+    const query = new URLSearchParams()
+    for (const [key,value] of Object.entries(next)) if (value) query.set(key,value)
+    run(async () => {
+      await navigate('?'+query)
+      setView(next)
+      if (changes.center) {
+        setSelected(changes.center)
+        if (matchMedia('(max-width:820px)').matches) setOpen(false)
+        if (!tree.drawing.points[changes.center]) setLocate({id:changes.center})
+      }
+    })
+  }
+  function fold() {
+    update({folded:(folded.includes(selected) ? folded.filter(id => id !== selected) : [...folded,selected]).join(',')})
+  }
+  function toggleList() {
+    setList(!list)
+    if (matchMedia('(max-width:820px)').matches) showNavigation(false)
+  }
   return <main className="workspace">
-    <div className="between heading"><h1>家族树</h1><span className="count"><UsersRound size={17}/>{tree.people.length} 人 · {tree.edges.length} 条关系</span></div>
-    {error && !editor && <p role="alert">{error}</p>}
-    <div className="columns">
-      <Diagram tree={tree} selected={person} select={setSelected}/>
-      <aside>
-        <div className="between"><h2>人物档案</h2><button className="plain" disabled={busy} onClick={() => edit('edit')}><Pencil size={16}/>修改姓名</button></div>
-        <div className="profile"><Avatar person={person}/><div><h2>{displayName(tree,person)}</h2><p>{descriptor(tree,person)}</p></div></div>
-        <button className="wide primary" onClick={() => edit('add')} disabled={busy}><UserRoundPlus size={18}/>添加亲属</button>
-        <h3>直接亲属</h3>
-        {!family.length && <p>还没有记录亲属。可以先添加一位家长。</p>}
-        {family.map(item => <button key={item.id} className="relative" onClick={() => setSelected(item.person.id)}>
-          <small>{item.label}</small><b>{displayName(tree,item.person)}</b><ChevronRight size={17}/>
-        </button>)}
-      </aside>
+    {navigation && <button className="nav-shade" aria-label="关闭菜单" onClick={() => showNavigation(false)}/>}
+    <nav aria-label="家族树导航" className={navigation ? 'sidebar' : 'sidebar hidden'}>
+      {props.masthead}
+      <div className="between nav-title">
+        <h1>家族树</h1>
+        <button className="plain" aria-label="收起导航" onClick={() => showNavigation(false)}><PanelLeftClose size={18}/></button>
+      </div>
+      <SearchPeople select={id => {
+        select(id)
+        setLocate({id})
+        if (matchMedia('(max-width:820px)').matches) showNavigation(false)
+      }}/>
+      <div className="viewpoint"><Crosshair size={17}/>中心 <b>{displayName(tree,center)}</b></div>
+      {tree.selfId && <button className="home" disabled={busy} onClick={() => {
+        update({center:tree.selfId!})
+        if (matchMedia('(max-width:820px)').matches) showNavigation(false)
+      }}><Home size={16}/>回到我</button>}
+      <div className="tools">
+        <div className="switch">
+          <button aria-pressed={!list} onClick={() => list && toggleList()}><Network size={16}/>树图</button>
+          <button aria-pressed={list} onClick={() => !list && toggleList()}><List size={16}/>列表</button>
+        </div>
+        <span>关系范围</span>
+          <select aria-label="关系范围" value={view.scope ?? 'all'} disabled={busy} onChange={event => update({scope:event.target.value as Scope})}>
+            {Object.entries(scopes).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        <div className="years">
+          {(['up','down'] as const).map(key => <select key={key} aria-label={key === 'up' ? '向上代数' : '向下代数'}
+            disabled={busy} value={view[key] ?? '2'} onChange={event => update({[key]:event.target.value})}>
+            {[0,1,2,3,4,5,6].map(value => <option key={value} value={value}>{key === 'up' ? '上' : '下'} {value} 代</option>)}
+          </select>)}
+        </div>
+        <span>查看年份</span>
+          <form onSubmit={event => {
+            event.preventDefault()
+            update({year:String(new FormData(event.currentTarget).get('year') || '') || undefined})
+          }}>
+            <input aria-label="查看年份" type="number" name="year" placeholder="当前" min="1" max="9999" defaultValue={view.year}/>
+            <button disabled={busy}>查看</button>
+          </form>
+      </div>
+      {!!folded.length && <button className="plain" disabled={busy} onClick={() => update({folded:''})}>展开已折叠的分支</button>}
+      {tree.more && Number(view.limit ?? 80)<999 && <button disabled={busy} onClick={() => update({limit:String(Math.min(Number(view.limit ?? 80)+80,999))})}>显示更多人物</button>}
+      <div className="nav-info">
+        <span className="count"><UsersRound size={16}/>{tree.people.length} 人 · {tree.edges.length} 条关系</span>
+        {view.year && <p>{view.year} 年</p>}
+        {!list && <small>拖动画布平移 · 滚轮缩放</small>}
+      </div>
+    </nav>
+    <div className="board">
+      {!navigation && <button className="open-nav" title="展开导航" aria-label="展开导航" onClick={() => showNavigation(true)}><PanelLeftOpen size={19}/></button>}
+      {!open && <button className="open-detail" title="人物档案" aria-label="打开人物档案" onClick={() => setOpen(true)}><PanelRightOpen size={19}/></button>}
+      {error && !editor && <p role="alert">{error}</p>}
+      {(tree.truncated || (tree.more && view.limit === '999')) && <p role="status">部分路径未展开，请缩小范围。</p>}
+      <Diagram tree={tree} selected={selected} select={select} list={list} locate={locate}/>
     </div>
-    {editor && <Editor {...props} person={person} cancel={() => edit(null)} adding={editor === 'add'}/>}
+      <aside className={open ? 'opened' : ''} ref={panel} tabIndex={-1} aria-label="人物档案" onKeyDown={event => {
+        if (event.key === 'Escape') setOpen(false)
+      }}>
+        <div className="between"><h2>人物档案</h2>
+          {tree.canEdit && <button className="plain" disabled={busy || !person} onClick={() => edit('edit')}><Pencil size={16}/>修改人物</button>}
+          <button className="close plain" aria-label="返回家族树" onClick={() => setOpen(false)}><X size={20}/></button>
+        </div>
+        {person && detail ? <>
+          <div className="profile"><Avatar person={person}/><div>
+            <h2>{displayName(tree,person)}</h2>
+            <p>{selected === tree.selfId && '本人 · '}{selected === tree.center ? '当前中心' : descriptor(detail.paths) || '当前范围内没有可显示的路径'}</p>
+          </div></div>
+          {selected !== tree.center && <button className="wide" disabled={busy} onClick={() => update({center:selected})}><Crosshair size={17}/>设为中心</button>}
+          {tree.canEdit && <button className="wide primary" onClick={() => edit('add')} disabled={busy}><UserRoundPlus size={18}/>添加亲属</button>}
+          {selected !== tree.center && tree.people.some(item => item.id === selected) &&
+            <button disabled={busy} className="plain wide" onClick={fold}>{folded.includes(selected) ? '展开分支' : '折叠分支'}</button>}
+          {!!detail.paths.length && <h3>从{center.name}出发</h3>}
+          {detail.paths.map(path => <div key={path.edges.join()} className="path">
+            <div className="between"><b>{pathNames[path.kind]} · {path.label}</b>
+              {tree.canEdit && <button className="plain" onClick={() => edit({path})}>习惯称呼</button>}
+            </div>
+            <p>{center.name} → {path.chain.map((term,index) => {
+              const item = tree.people.find(entry => entry.id === path.steps[index])
+              return term + (item ? '（'+displayName(tree,item)+'）' : '')
+            }).join(' → ')}</p>
+          </div>)}
+          {detail.truncated && <p>部分路径未展开，请缩小范围。</p>}
+          <h3>直接关系{view.year && ' · '+view.year+' 年'}</h3>
+          {!detail.relations.length && <p>暂无可显示的直接关系。</p>}
+          {detail.relations.map(({edge,person:other}) => <div className="direct" key={edge.id}>
+            <button className="relative" onClick={() => select(other.id)}>
+              <small>{edge.kind === 'partner' ? edge.remarried ? '再婚伴侣' : '伴侣' : (edge.kind === 'parent' ? '' : edgeNames[edge.kind]) + (edge.source === selected ? '子女' : '家长')}</small>
+              <b>{displayName(tree,other)}</b><ChevronRight size={17}/>
+            </button>
+            <div className="between"><small>{edge.startYear ?? '起年未知'} 至 {edge.endYear ?? '今'}</small>
+              {tree.canEdit && <button className="plain" onClick={() => edit({edge})}>修改关系</button>}
+            </div>
+            {edge.evidence && <p>依据 · {edge.evidence}</p>}{edge.endReason && <p>结束原因 · {edge.endReason}</p>}
+          </div>)}
+        </> : <p>{failed ? '无法读取档案，请刷新后重试。' : '正在读取…'}</p>}
+      </aside>
+    {editor && person && <Editor {...props} person={person} cancel={() => edit(null)} mode={editor} year={view.year}/>}
   </main>
 }
