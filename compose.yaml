@@ -1,0 +1,53 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: family
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        export POSTGRES_PASSWORD=$$(head -c 32 /dev/urandom | base64)
+        if [ ! -s /auth/password ]; then
+          head -c 32 /dev/urandom | base64 > /auth/password
+          chown 1000:postgres /auth/password
+          chmod 440 /auth/password
+        fi
+        exec docker-entrypoint.sh postgres
+    volumes:
+      - database:/var/lib/postgresql/data
+      - auth:/auth
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    networks: [storage]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d family"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  app:
+    build: .
+    environment:
+      PGHOST: db
+      PGUSER: family_app
+      PGDATABASE: family
+      PGPASSWORD_FILE: /auth/password
+      PORT: ${FAMILY_PORT:-3210}
+    ports:
+      - "127.0.0.1:${FAMILY_PORT:-3210}:${FAMILY_PORT:-3210}"
+    volumes:
+      - auth:/auth:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [default, storage]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+process.env.PORT+'/api/v1/session').then(res=>process.exit(res.ok?0:1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+networks:
+  storage:
+    internal: true
+volumes:
+  database:
+  auth:

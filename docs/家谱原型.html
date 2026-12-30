@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>家谱 · 家庭档案原型</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#192840;font:15px/1.6 system-ui,"PingFang SC","Microsoft Yahei",sans-serif;--blue:#2758d6;--edge:#e0e6f0;--muted:#596b84}button,select{color:inherit;font:inherit;cursor:pointer;background:white;border:1px solid #dce3ee;border-radius:10px;padding:9px 15px;min-height:44px;transition:background .15s}button:hover,select:hover{background:#f0f5ff;border-color:#98b4f6}button:focus-visible,select:focus-visible{outline:3px solid #83a6ff;outline-offset:2px}button:disabled{opacity:.65;cursor:default}button.main{background:var(--blue);border-color:var(--blue);color:white}button.main:hover{background:#1746bf}small,.muted{color:var(--muted);font-size:13px}h1,h2,h3,p{margin:0}h1{font-size:26px;letter-spacing:-.5px}h2{font-size:21px}h3{font-size:16px}b,strong,h1,h2,h3{font-weight:600}header{background:white;border-bottom:1px solid var(--edge)}.bar,.shell{max-width:1440px;width:94%;margin:auto}.bar,.flex,.brand,nav,.title,.controls,.who,.between{display:flex;align-items:center;gap:12px}.between,.bar,.title{justify-content:space-between}.bar{min-height:74px}.brand{font-size:21px;font-weight:650}.logo{border-radius:11px;background:var(--blue);padding:7px;color:white}svg{display:block}nav{gap:8px}nav button{border:0;color:var(--muted);display:flex;gap:8px;align-items:center;font-weight:500;padding:10px 18px}nav button.on{color:var(--blue);background:#edf3ff}nav i{font-size:11px;background:var(--blue);color:white;font-style:normal;padding:0 6px;border-radius:12px}.who{gap:9px;font-size:14px}.title{margin:30px 0 20px;flex-wrap:wrap}.controls{gap:8px;flex-wrap:wrap}.panel{background:white;border:1px solid var(--edge);box-shadow:0 3px 8px #19336304;border-radius:18px;min-width:0;overflow:hidden}.layout{display:grid;grid-template-columns:minmax(0,1fr) 318px;gap:18px}.pad{padding:24px}.canvas{background-color:#fbfcfe;background-image:radial-gradient(#d8e1ee .85px,transparent 1px);background-size:18px 18px;display:flex;flex-direction:column;min-height:536px}.canvas .between{padding:18px 22px;flex-wrap:wrap}.tag{color:#355aab;font-size:12px;background:#eef3ff;border-radius:6px;padding:4px 9px;display:inline-block}.neutral{color:#5b6b80;background:#f1f4f8}.ok{color:#197453;background:#e9f8f2}.warning{color:#965715;background:#fff3de}.nodes{width:100%;margin:auto;height:422px;position:relative}.node{padding:12px 0;position:absolute;transform:translate(-50%,-50%);width:min(19.4%,156px);border:1.5px solid #d9e1ed;box-shadow:0 4px 11px #1d36560b;border-radius:14px;display:flex;align-items:center;justify-content:center;gap:10px;min-height:85px}.node b{display:block;font-size:16px}.node small{font-size:13px}.node.sel{border-color:var(--blue);box-shadow:0 0 0 3px #2864ec1c;background:#fff}.node em{position:absolute;top:-13px;left:50%;transform:translateX(-50%);color:white;background:var(--blue);padding:1px 10px;border-radius:10px;font:normal 12px/1.6 system-ui;white-space:nowrap}.node .portrait{width:33%}.wires{position:absolute;inset:0;width:100%;height:100%}.personHead{display:flex;align-items:center;gap:15px;margin:24px 0 20px}.portrait{flex-shrink:0;border-radius:50%}.note{background:#f4f7fc;border-radius:11px;padding:14px 16px;margin:18px 0;color:#3f526c;font-size:14px;overflow-wrap:anywhere}.note b{color:#243b5b}.item{border-bottom:1px solid #eef1f6;padding:12px 0}.item:last-child{border:0}.row{display:flex;align-items:baseline;gap:14px;justify-content:space-between}.full{width:100%;margin-top:12px}footer{margin:20px auto 30px;display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:13px;gap:10px}footer button,.text{font-size:14px;border:0;padding:6px;color:var(--blue);background:transparent}.content{max-width:960px;margin:auto}.tall{margin-bottom:18px}.event{position:relative;display:grid;grid-template-columns:130px 1fr;gap:18px;padding:24px 0}.event+.event{border-top:1px solid var(--edge)}.event time{font-weight:600;color:var(--blue)}.event h3{margin-bottom:7px}.event p,.copy{color:#52657e;margin:8px 0;font-size:14px}.map{padding:38px 5%;background:linear-gradient(115deg,#eaf3f2,#f0f4ff);border-radius:15px;margin:14px 0 22px}.route{display:flex;align-items:center;gap:12px;margin:24px auto;max-width:580px}.city{font-size:20px;white-space:nowrap;font-weight:600}.route span{flex:1;text-align:center;border-bottom:2px solid var(--blue);color:var(--blue);font-size:14px;padding-bottom:7px;position:relative}.route span:after{content:"";position:absolute;right:0;bottom:-5px;border:solid var(--blue);border-width:2px 2px 0 0;width:7px;height:7px;transform:rotate(45deg)}.compare{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}.compare .note{margin:0}.compare h3{margin:10px 0}.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}.tabs button{background:transparent;border-color:transparent;font-size:14px;padding:8px 12px}.tabs button.on{background:#e6edff;color:#214fca}.progress{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:13px;flex-wrap:wrap;margin-top:20px}.progress b{color:var(--blue)}.line{border-top:1px solid var(--edge);margin:20px 0}.summary{font-size:14px;margin-top:10px}.summary span{display:block;color:var(--muted)}.summary p{margin-top:4px}.pad>.between{flex-wrap:wrap}.family{margin-bottom:16px}.portrait{max-width:100%}
+@media(max-width:1130px){.node{flex-direction:column;gap:2px;min-height:108px}.node .portrait{width:40px}.node b{font-size:15px}.layout{grid-template-columns:minmax(0,1fr) 280px}.pad{padding:20px}.nodes{height:465px}.bar nav button{padding:10px 13px}}
+@media(max-width:820px){.layout{grid-template-columns:1fr}.shell{max-width:700px}.bar nav button{padding:10px}.who span{display:none}.title{margin-top:20px}.canvas{min-height:auto}.nodes{height:440px}.bar{min-height:64px}.pad{padding:20px}.personHead{margin:10px 0}.who{gap:4px}.layout{gap:12px}}
+@media(max-width:640px){body{padding-bottom:76px}.bar{width:91%;min-height:62px}.brand{font-size:19px}.who span{display:block}.who small{display:none}nav{position:fixed;z-index:3;bottom:0;left:0;right:0;background:white;border-top:1px solid var(--edge);padding:5px 6px max(6px,env(safe-area-inset-bottom));gap:4px}nav button{flex-direction:column;gap:2px;font-size:12px;flex:1;position:relative}.bar nav button{padding:6px 2px}nav i{position:absolute;right:10%;top:0}.title{margin:16px 0 12px;gap:10px}.controls{font-size:14px}.title h1{font-size:22px}.canvas .between{padding:12px;gap:4px}.canvas .between small{font-size:12px}.nodes{height:386px}.node{width:21%;padding:6px 0;gap:0;min-height:92px;border-radius:10px}.node .portrait{width:32px}.node b{font-size:14px}.node small{font-size:12px}.node em{font-size:10px;top:-10px}.pad{padding:16px}.event{grid-template-columns:1fr;gap:6px;padding:15px 0}.compare .note{padding:11px}.compare{gap:8px}.city{font-size:16px}.route{gap:8px}.map{padding:18px 14px}.between h2{font-size:18px}.tabs button{padding:7px}.title select,.title button{padding:8px}.canvas .between .tag{font-size:11px}.node:nth-last-child(-n+3){width:25%}footer{font-size:12px}footer button{white-space:nowrap}.tag{padding:3px 6px}}
+@media(max-width:640px){html{scroll-padding-bottom:calc(80px + env(safe-area-inset-bottom))}body{padding-bottom:calc(80px + env(safe-area-inset-bottom))}}
+.kin-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.kin-chart{position:relative;height:360px;background:#f7f9fd;border-radius:14px}
+.kin-card{position:absolute;transform:translate(-50%,-50%);text-align:center;border:1px solid #ced8eb;border-radius:12px;background:white;padding:10px 4px;width:min(43%,138px)}
+.kin-card span{display:block;font-size:13px;color:#486286}
+.kin-card.active{border:2px solid var(--blue)}
+.kin-arc{position:absolute;left:74%;top:81%;transform:translate(-50%,-50%);background:#f7f9fd;color:#7041a3;padding:2px 10px}
+@media(max-width:720px){.kin-grid{grid-template-columns:1fr}.kin-chart{height:316px}}
+</style>
+</head>
+<body>
+<header><div class="bar"><div class="brand"><svg class="logo" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 20v-9M5 7v2a7 7 0 0 0 14 0V7"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="12" cy="9" r="2"/></svg>家谱</div><nav aria-label="主导航"></nav><div class="who"></div></div></header>
+<div class="shell"><main></main><footer><span>交互原型 · 虚构资料 · 刷新后重置</span><button data-act="reset">重新演示</button></footer></div>
+<script>
+const names=['林远山','陈素琴','许文山','方秀兰','林川','许宁','林禾'];
+const years=['1934 — 2015','1939 年生','约 1936 — 2012','1940 年生','1962 年生','1963 年生','1992 年生'];
+const towns=['宁波','宁波','歙县','歙县','宁波','歙县','杭州'];
+const labels=[
+['本人','妻子','亲家公','亲家母','儿子','儿媳','孙女'],
+['丈夫','本人','亲家公','亲家母','儿子','儿媳','孙女'],
+['亲家公','亲家母','本人','妻子','女婿','女儿','外孙女'],
+['亲家公','亲家母','丈夫','本人','女婿','女儿','外孙女'],
+['爸爸','妈妈','岳父','岳母','本人','妻子','女儿'],
+['公公','婆婆','爸爸','妈妈','丈夫','本人','女儿'],
+['爷爷','奶奶','外公','外婆','爸爸','妈妈','本人']];
+const palette=[['#dceafa','#556883','#a1acbc'],['#fae5d9','#a56958','#888384'],['#d6ece6','#316b66','#7e858c'],['#f5e8c9','#997050','#838079'],['#dce6ff','#466399','#353e54'],['#f6dfdf','#ab5d74','#4d3944'],['#dfddff','#6252af','#373350']];
+const icons=['M12 7v5m-7 5v-5h14v5M9 2h6v5H9zM2 17h6v5H2zM16 17h6v5h-6z','M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0','M3 5h18v16H3zM7 3v4m10-4v4M3 10h18M7 14h4m-4 3h7','M15 21v-2a6 6 0 0 0-12 0v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 4a4 4 0 0 1 0 7m0 3q5 1 5 7'];
+const by=selector=>document.querySelector(selector);
+function portrait(id,size=44){
+ const [base,shirt,hair]=palette[id],long=[1,3,5,6].includes(id);
+ return `<svg class="portrait" aria-hidden="true" width="${size}" viewBox="0 0 64 64"><rect width="64" height="64" fill="${base}"/><rect x="${long?13:16}" y="9" width="${long?38:32}" height="${long?41:25}" rx="16" fill="${hair}"/><path fill="${shirt}" d="M5 67Q8 45 32 45T59 67"/><path fill="#f7c59d" d="M27 37h10v11q-5 8-10 0z"/><ellipse cx="32" cy="30" rx="14" ry="15" fill="#ffdab9"/><path fill="${hair}" d="M16 30Q14 7 33 9Q50 10 48 29Q38 25 ${long?'35 18':'39 19'}Q29 25 16 25Z"/><g fill="#4e3d3c"><circle cx="26" cy="30" r="1.3"/><circle cx="38" cy="30" r="1.3"/></g><path d="M29 37q3 3 6 0" stroke="#b26c5d" fill="none" stroke-linecap="round"/>${[0,2,5].includes(id)?'<g stroke="#596175" stroke-width="1.2" fill="none"><circle cx="26" cy="30" r="4.6"/><circle cx="38" cy="30" r="4.6"/><path d="M31 30h2"/></g>':''}</svg>`;
+}
+const defaults=()=>({page:0,center:6,person:2,review:0,link:0,tab:0,kind:0,example:0,reverse:false,bloodOnly:false});
+let state=defaults();
+function button(text,action,style=''){return `<button class="${style}" data-act="${action}">${text}</button>`}
+function tabs(items,field){return '<div class="tabs">'+items.map((item,index)=>button(item,field+index,state[field]===index?'on':'')).join('')+'</div>'}
+function relationshipPaths(from,to,parents,partners){
+ const paths=[],queue=[{members:[from],steps:[]}];
+ const edges=[...parents.map(pair=>[...pair,'parent']),...partners.map(pair=>[...pair,'partner'])];
+ while(queue.length){
+  const {members,steps}=queue.shift(),last=members.at(-1);
+  if(last===to){
+   const kind=steps.includes('partner')?(steps.length===1?'partner':'mixed'):'blood';
+   paths.push({members,steps,kind});
+   continue;
+  }
+  for(const [first,second,type] of edges){
+   if(first!==last&&second!==last)continue;
+   const next=last===first?second:first;
+   if(members.includes(next))continue;
+   const step=type==='partner'?type:last===first?'down':'up';
+   if(step==='up'&&steps.at(-1)==='down')continue;
+   queue.push({members:[...members,next],steps:[...steps,step]});
+  }
+ }
+ return paths;
+}
+function personPath(){
+ const {center,person}=state;
+ if(center===person)return names[center]+' · 当前中心';
+ const paths=relationshipPaths(center,person,[[0,4],[1,4],[2,5],[3,5],[4,6],[5,6]],[[4,5],[0,1],[2,3]]);
+ const direct=paths.filter(path=>path.kind!=='mixed');
+ return (direct.length?direct:paths.slice(0,1)).map(({members})=>members.map((member,index)=>index===0?names[member]:labels[members[index-1]][member]).join(' → ')).join('<br>');
+}
+function multipleRelations(){
+ const {example,reverse,bloodOnly}=state;
+ const people=example?['唐雪','宋明','宋兰','宋青']:['方云','沈荷','沈松','周晴'];
+ const from=reverse?2:3,to=reverse?3:2;
+ const parent=example?'父亲':'母亲';
+ const paths=relationshipPaths(from,to,[[0,1],[0,2],[1,3]],bloodOnly?[]:[[2,3]]);
+ const titles={blood:example?(reverse?'侄子':'姑姑'):(reverse?'外甥女':'舅舅'),partner:example?(reverse?'丈夫':'妻子'):(reverse?'妻子':'丈夫')};
+ paths.sort((left,right)=>Number(left.kind==='partner')-Number(right.kind==='partner'));
+ const roles=paths.map(path=>titles[path.kind]).join(' · ');
+ const coordinates=[[50,15],[26,48],[74,48],[26,81]];
+ const cards=people.map((name,index)=>{
+  const caption=index===from?'当前视角':index===to?roles:index===0?(reverse?'母亲':example?'奶奶':'外婆'):(reverse?example?'兄弟':'姐妹':parent);
+  const [left,top]=coordinates[index];
+  return `<div style="left:${left}%;top:${top}%" class="kin-card ${index===from?'active':''}"><b>${name}</b><span>${caption}</span></div>`;
+ }).join('');
+ const details=paths.map(({members,kind})=>`<div class="note"><small>${kind==='blood'?'血亲':'婚配'}</small>　<b>${titles[kind]}</b><p class="copy">${members.map(member=>people[member]).join(' → ')}</p></div>`).join('');
+ const partnerLine='<path d="M74 48V75Q74 81 68 81H26" stroke="#8956ba" stroke-dasharray="6 4" stroke-width="2" fill="none" vector-effect="non-scaling-stroke"/>';
+ return `<div class="title"><h1>多重关系示例</h1>${button('返回家族树','page0')}</div>
+ ${tabs(['母亲的兄弟','父亲的姐妹'],'example')}
+ <section class="panel pad kin-grid">
+ <div><div class="kin-chart"><svg class="wires" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M50 15V31H26V81M50 31H74V48" stroke="#8b9fbd" stroke-width="2" fill="none" vector-effect="non-scaling-stroke"/>${bloodOnly?'':partnerLine}</svg>${cards}${bloodOnly?'':'<span class="kin-arc">婚配</span>'}</div>
+ <p class="copy">实线为亲子关系${bloodOnly?'':'，虚线为婚配记录'}。每位成员只计一次。</p></div>
+ <div aria-live="polite"><div class="between"><h2>${people[from]} 眼中的${people[to]}</h2>${button('交换视角','swap','text')}</div>
+ ${details}<label class="flex"><input type="checkbox" id="blood" ${bloodOnly?'checked':''}>仅看血亲</label>
+ <p class="copy">切换视角只改变称谓。筛选不会修改人物或关系记录。</p></div></section>`;
+}
+function records(){
+ const events=[
+ ['1987 年','林川迁居杭州','林川','宁波 → 杭州','本人回忆',[4],0],
+ ['1992 年','林禾出生','林禾','杭州','家庭笔记',[6],2],
+ ['2017 年','林禾迁居上海','林禾','杭州 → 上海','本人记录',[6],0]];
+ if(state.review===2)events.unshift(['约 1964 年','许文山赴杭工作','许文山','歙县 → 杭州','许宁口述 · 定居年份待核',[2],1],['1966 年','方秀兰携女儿搬家','方秀兰、许宁','歙县 → 杭州','许宁口述',[3,5],0]);
+ return events;
+}
+function tree(){
+ const {center,person}=state;
+ const coords=[[13,16],[37,16],[63,16],[87,16],[25,50],[75,50],[50,84]];
+ const nodes=coords.map(([left,top],index)=>`<button data-act="pick${index}" aria-pressed="${person===index}" class="node ${person===index?'sel':''}" style="left:${left}%;top:${top}%">${portrait(index)}<span><b>${names[index]}</b><small>${labels[center][index]}</small></span>${index===center?'<em>中心</em>':''}</button>`).join('');
+ const history=records().filter(rec=>rec[5].includes(person));
+ return `<div class="title"><div><h1>家族树</h1><small>三代亲人 · 7 人</small></div><div class="controls">${button('多重关系示例','page4','text')}<label for="focus">当前视角</label><select id="focus">${names.map((name,index)=>'<option value="'+index+'" '+(index===center?'selected':'')+'>'+name+(index===6?'（我）':'')+'</option>').join('')}</select>${button('回到我','home')}</div></div>
+ <div class="layout"><section class="panel canvas" aria-label="三代关系图"><div class="between"><span class="tag">${names[center]} 的视角</span><small>选择人物查看档案</small></div><div class="nodes"><svg aria-hidden="true" class="wires" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M13 16H37M25 16V50H75V16M63 16H87M50 50V84" fill="none" stroke="#9eafc9" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>${nodes}</div><div class="between"><small>横线 · 伴侣　竖线 · 亲子</small><small>登录人始终为林禾</small></div></section>
+ <aside aria-live="polite" class="panel pad" id="profile"><div class="between"><h3>人物档案</h3><span class="tag neutral">${labels[center][person]}</span></div>
+ <div class="personHead">${portrait(person,64)}<div><h2>${names[person]}</h2><small>${years[person]}</small></div></div>
+ <div class="note"><small>从${names[center]}出发</small><div style="margin-top:4px"><b>${personPath()}</b></div></div>
+ <div class="row item"><small>出生地</small><b>${towns[person]}</b></div>
+ <div class="summary"><span>相关经历</span>${history.length?history.map(event=>'<p>'+event[0]+' · '+event[1]+'</p>').join(''):'<p>暂无已收录事件</p>'}</div>
+ ${person===2?`<div class="line"></div><div class="between"><h3>共同祖先</h3><span class="tag ${state.link===2?'ok':''}">${linkStatus()}</span></div><p class="copy">${state.link===2?'两份原档独立保留，生年仍有分歧。':state.link>2?'对方资料不可见。':'另一份老谱记录了同名长辈。'}</p>${button(state.link>2?'查看状态':'查看核对资料','compare','main full')}`:''}
+ ${person!==center?button('以'+names[person]+'为中心','ascenter','full'):button('查看大事记','page2','full')}
+ </aside></div>`;
+}
+function eventList(items){
+ return items.map(event=>`<article class="event"><time>${event[0]}</time><div><h3>${event[1]}</h3><p>${event[3]}　·　${event[2]}</p><small>${event[4]}</small></div></article>`).join('')||'<p class="note">暂无已收录的经历。可以到协作页审核许宁提交的口述。</p>';
+}
+function journeys(){
+ const items=records().filter(rec=>rec[6]===state.kind);
+ return `<div class="title"><h1>家族足迹</h1><small>地点关系示意 · 非实际路径</small></div>${tabs(['迁居','其他足迹'],'kind')}<section class="panel pad"><h3>三代亲人的去向</h3>${items.length?'<div class="map">'+items.map(item=>{const [start,end]=item[3].split(' → ');return `<div class="route"><b class="city">${start}</b><span>${item[0]} · ${item[2]}</span><b class="city">${end}</b></div>`}).join('')+'</div>':''}${eventList(items)}${state.review!==2?button('查看家庭提交','review','text'):''}</section>`;
+}
+function timeline(){return `<div class="title"><h1>大事记</h1><small>已收录 ${records().length} 件</small></div><section class="panel pad">${eventList(records())}${state.review!==2?button('查看待补充的家事','review','text'):''}</section>`}
+function review(){
+ return `<div class="between"><div class="flex">${portrait(5)}<div><h3>许宁提交了两段往事</h3><small>来自妈妈的口述 · 仅供家庭核对</small></div></div><span class="tag">${['待审核','待补充','已收录','已补充'][state.review]}</span></div><div class="note"><b>约 1964 年　许文山赴杭工作</b><p>爸爸先去杭州工作。什么时候正式安家，我记不清了。</p><div class="line"></div><b>1966 年　方秀兰、许宁迁居杭州</b><p>两年后，我跟妈妈从歙县一起搬了过去。</p></div><p class="copy">${['工作与迁居分开收录。仅第二条进入迁居路线。','已请妈妈补充父亲的定居时间。原记录尚未发布。','两项记录已发布。工作地未被标记成迁居地。','妈妈补充说，1965 年的明信片只留下通讯地址，定居年份仍待考。'][state.review]}</p><div class="controls">${state.review===2?button('查看大事记','page2','main')+button('查看足迹','page1'):state.review===1?button('模拟妈妈补充后重交','resubmit','main'):button('通过并收录','approve','main')+button('请补充','return')}</div>`;
+}
+function linkStatus(){return ['待核实','等待对方','已关联','已解除','已拒绝'][state.link]}
+function compare(){
+ const stage=state.link;
+ const actions=[button('确认是同一人','agree','main')+button('不是同一人','reject'),button('模拟对方确认','accept','main')+button('撤回','revoke'),button('回到许文山档案','ancestor','main')+button('解除关联','revoke'),button('重新演示核对','again'),button('重新演示核对','again')];
+ return `<div class="between"><h2>核对共同祖先</h2><span class="tag ${stage===2?'ok':''}">${linkStatus()}</span></div><p class="copy">${stage<3?'许家老谱的维护人已接受定向邀请，仅展示双方同意比对的内容。':'本次核对已结束。两侧原始档案均已保留。'}</p>
+ ${stage<3?`<div class="compare"><div class="note"><small>我方 · 家庭口述</small><h3>许文山</h3>安徽歙县<br><span class="warning">约 1936 年生</span><br>字辈　文</div><div class="note"><small>对方 · 老谱卷二</small><h3>许文山</h3>安徽歙县<br><span class="warning">1935 年生</span><br>字辈　文</div></div><div class="progress"><b>我方 · ${stage?'已确认':'待确认'}</b> — <span>对方 · ${stage===2?'已确认':'待确认'}</span> — <span>${stage===2?'已建立关联':'尚未关联'}</span></div>`:''}
+ <div class="line"></div><p class="family">${['生年有分歧，请结合家人核对结果判断。双方都确认后才会关联。','仅我方确认，尚未关联。对方其他亲属不可见。','两个生年分别保留。关联不会共享其他亲属，也不会同步修改。任一方都能解除。','已停止跨档案访问，原人物仍在自己的树中。','本次不建立关联。'][stage]}</p><div class="controls">${actions[stage]}</div>`;
+}
+function collaborate(){return `<div class="title"><h1>协作</h1><small>林禾 · 管理员</small></div>${tabs(['家庭提交','档案关联'],'tab')}<section class="panel pad" aria-live="polite">${state.tab===0?review():compare()}</section>`}
+function render(){
+ by('nav').innerHTML=['家族树','足迹','大事记','协作'].map((title,index)=>button(`<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[index]}"/></svg>${title}${index===3&&[0,3].includes(state.review)?'<i>1</i>':''}`,'page'+index,index===state.page?'on':'')).join('');
+ by('.who').innerHTML=portrait(6,36)+'<span>林禾 <small>· 管理员</small></span>';
+ by('main').className=state.page?'content':'';
+ by('main').innerHTML=[tree,journeys,timeline,collaborate,multipleRelations][state.page]();
+ if(state.page===4)by('nav button').classList.add('on');
+}
+document.addEventListener('change',event=>{if(event.target.id==='blood'){state.bloodOnly=event.target.checked;render();by('#blood').focus({preventScroll:true})}});
+document.addEventListener('change',event=>{if(event.target.id==='focus'){state.center=Number(event.target.value);render();by('#focus').focus()}});
+document.addEventListener('click',event=>{
+ const action=event.target.closest('button')?.dataset.act;
+ if(!action)return;
+ const previous=state.page;
+ const indexed=/^(pick|page|tab|kind|example)([0-9])$/.exec(action);
+ if(indexed)state[{pick:'person',page:'page',tab:'tab',kind:'kind',example:'example'}[indexed[1]]]=Number(indexed[2]);
+ else if(action==='swap')state.reverse=!state.reverse;
+ else if(action==='reset')state=defaults();
+ else Object.assign(state,({home:{center:6},ascenter:{center:state.person},compare:{page:3,tab:1},review:{page:3,tab:0},approve:{review:2},return:{review:1},resubmit:{review:3},agree:{link:1},accept:{link:2},revoke:{link:3},reject:{link:4},again:{link:0},ancestor:{page:0,person:2}})[action]);
+ render();
+ if(previous!==state.page||['ascenter','reset'].includes(action))window.scrollTo(0,0);
+ else if(action.startsWith('pick')&&matchMedia('(max-width:820px)').matches)by('#profile').scrollIntoView({block:'start'});
+ else by('[data-act="'+action+'"]')?.focus({preventScroll:true});
+});
+render();
+</script>
+</body></html>
