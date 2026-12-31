@@ -9,7 +9,7 @@ import { missing, Problem } from './db.js'
 import { access, change, checkVersion, headers, params, uuid, versioned } from './tree.js'
 import { audience, flag, object, preview, requirePeople, textField, type Preview } from './memories.js'
 
-const media = process.env.FAMILY_MEDIA ?? 'data/media'
+export const media = process.env.FAMILY_MEDIA ?? 'data/media'
 const limit = 20*1024*1024
 
 async function convert(input:Buffer) {
@@ -27,11 +27,11 @@ async function convert(input:Buffer) {
 
 export async function photoRoutes(app:FastifyInstance) {
   app.addContentTypeParser('application/octet-stream',{parseAs:'buffer',bodyLimit:limit},async (_request:FastifyRequest,body:Buffer) => body)
-  app.post<{Body:Buffer}>('/uploads',{bodyLimit:limit,schema:{headers}},async request => {
+  for (const route of ['/uploads','/contributions']) app.post<{Body:Buffer}>(route,{bodyLimit:limit,schema:{headers}},async request => {
     if (!Buffer.isBuffer(request.body)) throw new Problem(422,'请选择图片。')
     let created:string | undefined
     try {
-      return await change(request,async (client,{archiveId}) => {
+      return await change(request,async (client,{archiveId,accountId,permissionVersion}) => {
         const {mime,copy} = await convert(request.body)
         const id = randomUUID()
         const folder = join(media,archiveId,id)
@@ -39,14 +39,32 @@ export async function photoRoutes(app:FastifyInstance) {
         created = folder
         await writeFile(join(folder,'original'),request.body,{flag:'wx',mode:0o600})
         await writeFile(join(folder,'copy.jpg'),copy,{flag:'wx',mode:0o600})
-        await client.query(`INSERT INTO photograph(archive_id,id,mime,original_hash,copy_hash)
+        if (route==='/contributions') await client.query(`INSERT INTO staged_upload(archive_id,id,owner_id,permission_version,mime,original_hash,copy_hash)
+          VALUES ($1,$2,$3,$4,$5,$6,$7)`,[archiveId,id,accountId,permissionVersion,mime,digest(request.body),digest(copy)])
+        else await client.query(`INSERT INTO photograph(archive_id,id,mime,original_hash,copy_hash)
           VALUES ($1,$2,$3,$4,$5)`,[archiveId,id,mime,digest(request.body),digest(copy)])
         return id
-      })
+      },route==='/contributions')
     } catch (error) {
       if (created) await rm(created,{recursive:true,force:true})
       throw error
     }
+  })
+
+  app.get<{Params:{id:string}}>('/contributions/:id',{schema:{params}},async (request,reply) => {
+    const file = await access(request,async (client,{archiveId,accountId,canEdit}) => {
+      const {id} = request.params
+      const found = await client.query(`SELECT copy_hash FROM staged_upload upload WHERE archive_id=$1 AND id=$2
+        AND (owner_id=$3 OR ($4 AND EXISTS(SELECT FROM change_set changes WHERE changes.archive_id=$1
+          AND changes.author=upload.owner_id AND changes.state='submitted'
+          AND changes.items @> jsonb_build_array(jsonb_build_object('type','photo','id',$2::uuid)))))`,
+        [archiveId,id,accountId,canEdit])
+      if (!found.rowCount) throw missing()
+      const file = await readFile(join(media,archiveId,id,'copy.jpg'))
+      if (digest(file)!==found.rows[0].copy_hash) throw missing()
+      return file
+    })
+    return reply.type('image/jpeg').send(file)
   })
 
   const reference = {anyOf:[uuid,{type:'null'}]}

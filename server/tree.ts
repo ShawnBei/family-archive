@@ -6,42 +6,42 @@ import { layout } from './layout.js'
 import { digest, identify, type Identity } from './auth.js'
 import { transaction, missing, Problem } from './db.js'
 
-type Change = (client: PoolClient, identity: Identity) => Promise<string>
+type Change = (client: PoolClient, identity: Identity) => Promise<string | {id:string;status:number}>
 
-export async function access<Result>(request: FastifyRequest, work: (client: PoolClient, identity: Identity) => Promise<Result>) {
+export async function access<Result>(request: FastifyRequest, work: (client: PoolClient, identity: Identity) => Promise<Result>, allowMember=false) {
   return transaction(async client => {
     const identity = await identify(client, request)
     if (!identity) throw new Problem(401, '请重新登录。')
     const { archiveId, accountId } = identity
     const writing = !['GET','HEAD'].includes(request.method)
     await client.query('SELECT FROM archive WHERE id=$1 FOR ' + (writing ? 'UPDATE' : 'SHARE'), [archiveId])
-    const member = await client.query(`
-      SELECT self_id,role FROM membership WHERE archive_id=$1 AND account_id=$2 AND active
-      FOR SHARE`, [archiveId, accountId])
-    if (!member.rowCount) throw missing()
+    const member = await identify(client,request)
+    if (!member || member.accountId!==accountId) throw new Problem(401,'请重新登录。')
     await client.query("SELECT set_config('family.archive_id',$1,true), set_config('family.account_id',$2,true)", [archiveId,accountId])
-    const canEdit = member.rows[0].role === 'admin'
-    if (writing && !canEdit) throw new Problem(403,'此账号仅可查看。')
-    return work(client, { ...identity, canEdit, selfId: member.rows[0].self_id })
+    if (writing && !member.canEdit && !(allowMember && member.role==='member')) throw new Problem(403,'此账号无权执行此操作。')
+    return work(client, member)
   })
 }
 
-export function change(request: FastifyRequest, write: Change) {
-  return access(request, async (client, identity) => {
+export async function change(request: FastifyRequest, write: Change, allowMember=false) {
+  const result = await access(request, async (client, identity) => {
     const key = request.headers['idempotency-key']
     const body = Buffer.isBuffer(request.body) ? digest(request.body) : request.body
     const hash = digest(JSON.stringify([request.method,request.url,request.headers['if-match'],body]))
     const params = [identity.archiveId, identity.accountId, key]
     const prior = await client.query(`
-      SELECT digest, result_id FROM write_request WHERE archive_id=$1 AND account_id=$2 AND request_key=$3`, params)
+      SELECT digest, result_id, status FROM write_request WHERE archive_id=$1 AND account_id=$2 AND request_key=$3`, params)
     if (prior.rowCount) {
       if (prior.rows[0].digest !== hash) throw new Problem(409, '请求已更改，请重新提交。')
-      return { id: prior.rows[0].result_id }
+      return {id:prior.rows[0].result_id,status:prior.rows[0].status}
     }
-    const id = await write(client, identity)
-    await client.query('INSERT INTO write_request VALUES ($1,$2,$3,$4,$5)', [...params,hash,id])
-    return { id }
-  })
+    const outcome = await write(client, identity)
+    const {id,status} = typeof outcome==='string' ? {id:outcome,status:200} : outcome
+    await client.query('INSERT INTO write_request VALUES ($1,$2,$3,$4,$5,$6)', [...params,hash,id,status])
+    return {id,status}
+  },allowMember)
+  if (result.status===409) throw new Problem(409,'记录已更新，整组未发布。请核对最新版本后重提。')
+  return {id:result.id}
 }
 
 async function createPerson(client: PoolClient, archiveId: string, name: string, gender: Person['gender'] = null): Promise<string> {
@@ -52,13 +52,13 @@ async function createPerson(client: PoolClient, archiveId: string, name: string,
 
 type Period = Pick<Edge,'startYear'|'endYear'|'private'|'endReason'|'evidence'>
 
-function details(body: Partial<Period>) {
+export function details(body: Partial<Period>) {
   if (body.startYear && body.endYear && body.endYear <= body.startYear)
     throw new Problem(422,'结束年应晚于开始年。')
   return [body.startYear,body.endYear,body.endReason?.trim() ?? '',body.evidence?.trim() ?? '',body.private ?? true]
 }
 
-async function link(client: PoolClient, archiveId: string, relative: string, body: Relative) {
+export async function link(client: PoolClient, archiveId: string, relative: string, body: Relative) {
   const {anchor,relation} = body
   if (anchor === relative) throw new Problem(422, '不能将同一个人关联到自己。')
   const kind = relation === 'partner' ? 'partner' : body.kind ?? 'parent'
@@ -103,7 +103,7 @@ const viewFields = {
 const edgeFields = `id,kind,source,target,version,start_year AS "startYear",end_year AS "endYear",
   end_reason AS "endReason",evidence,private`
 
-export { uuid, params, headers, versioned, yearField }
+export { uuid, params, headers, versioned, yearField, named, period }
 
 export function checkVersion(request: FastifyRequest, version: number) {
   if (request.headers['if-match'] !== '"' + version + '"') throw new Problem(412,'记录已更新，请刷新后核对。')
@@ -133,7 +133,7 @@ async function graph(client: PoolClient, identity: Identity, view: Query, target
   const result = center ? explore(people,edges,labels,center,view.scope ?? 'all',
     Number(view.up ?? 2),Number(view.down ?? 2),new Set(view.folded?.split(',')),target ? Infinity : Number(view.limit ?? 80))
     : {people:[],edges:[],more:false,truncated:false}
-  return {tree:{selfId,canEdit,center,...result},byId,edges}
+  return {tree:{selfId,canEdit,role:identity.role,center,...result},byId,edges}
 }
 
 type Relative = { anchor: string; relation: Relation; kind?: Edge['kind']; gender?: Person['gender'] }

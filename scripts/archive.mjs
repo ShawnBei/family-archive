@@ -32,8 +32,11 @@ async function hashes() {
   return {database:await hash('family.dump'),photos:await hash('media.tar')}
 }
 function verify() {
-  const expected = query(`SELECT original_hash||'  ./'||archive_id||'/'||id||'/original' FROM photograph
-    UNION ALL SELECT copy_hash||'  ./'||archive_id||'/'||id||'/copy.jpg' FROM photograph ORDER BY 1`)
+  const uploads = query("SELECT to_regclass('public.staged_upload') IS NOT NULL")==='t'
+    ? ' UNION ALL SELECT archive_id,id,original_hash,copy_hash FROM staged_upload' : ''
+  const expected = query(`WITH photos AS (SELECT archive_id,id,original_hash,copy_hash FROM photograph${uploads})
+    SELECT original_hash||'  ./'||archive_id||'/'||id||'/original' FROM photos
+    UNION ALL SELECT copy_hash||'  ./'||archive_id||'/'||id||'/copy.jpg' FROM photos ORDER BY 1`)
   const found = compose([...media,'sh','-ec','cd /app/media && find . -type f -exec sha256sum {} + | sort'])
   if (expected!==found) throw new Error('媒体文件与数据库校验值不一致，已中止。')
   const counts = query(`SELECT (SELECT count(*) FROM person),(SELECT count(*) FROM relationship),
@@ -62,6 +65,8 @@ if (operation==='backup') {
       compose([...media,'sh','-ec','ls -A /app/media'])) throw new Error('仅可恢复到空数据库和空媒体卷。')
   compose([...database,'pg_restore',...credentials,'--single-transaction'],'family.dump','r')
   compose([...media,'tar','-C','/app/media','-xf','-'],'media.tar','r')
+  if (query("SELECT to_regclass('public.invitation') IS NOT NULL")==='t')
+    query("UPDATE invitation SET state='revoked',version=version+1 WHERE state IN ('pending','conflict')")
   const restored = verify()
   if (JSON.stringify(restored)!==JSON.stringify(saved.snapshot) || query('SELECT count(*) FROM login_session')!=='0')
     throw new Error('恢复后记录数量、媒体或会话核对失败。')

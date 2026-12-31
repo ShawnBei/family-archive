@@ -6,6 +6,7 @@ import { api, ApiError } from './api.js'
 import { Landscape } from './Landscape.js'
 import { FamilyTree } from './FamilyTree.js'
 import './style.css'
+import { Join } from './Join.js'
 
 type Run = (action: () => Promise<void>) => void
 export type Save = (path: string, body: object, version?: number) => Promise<void>
@@ -16,6 +17,8 @@ function Welcome({ session, busy, error, enter }: {
   const [visible, show] = useState(false)
   const setup = !session.initialized
   const self = !!session.login
+  const [join,setJoin] = useState(false)
+  if (join && !self) return <Join cancel={()=>setJoin(false)} login={enter} busy={busy} error={error}/>
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     enter(new FormData(event.currentTarget))
@@ -44,6 +47,7 @@ function Welcome({ session, busy, error, enter }: {
           </>}
         {error && <p role="alert">{error}</p>}
         <button className="primary wide" disabled={busy}>{self ? '建立我的家族树' : setup ? '创建并登录' : '登录'} <ArrowRight size={18}/></button>
+        {!setup && !self && <button className="plain wide" type="button" onClick={()=>setJoin(true)}>我有邀请码</button>}
         <small className="privacy"><ShieldCheck size={16}/>档案保存在这台电脑上</small>
       </form>
     </section>

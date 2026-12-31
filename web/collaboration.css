@@ -1,0 +1,11 @@
+.collaboration fieldset { border:0; padding:0; margin:0; min-width:0 }
+.collaboration article { padding:16px; margin:14px 0; border:1px solid var(--edge); border-radius:14px }
+.collaboration article p { margin:6px 0; white-space:pre-wrap }
+.collaboration article section { margin:12px 0; padding:12px; background:#f5f8fc; border-radius:10px }
+.collaboration article .proposed { color:#175e4b; font-weight:550 }
+.collaboration .row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:12px 0 }
+.collaboration .scope-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(142px,1fr)); max-height:200px; overflow:auto; border-block:1px solid var(--edge); margin:12px 0 }
+.collaboration .memory-tabs { flex-wrap:wrap }
+.collaboration .memory-tabs button { min-width:76px }
+.collaboration .between { flex-wrap:wrap }
+.entry label[hidden] { display:none }

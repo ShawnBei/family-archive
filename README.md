@@ -1,10 +1,10 @@
-# 家族档案 · 第三阶段
+# 家族档案 · 第四阶段
 
-本机单家庭、单管理员试用版，支持限定范围的只读账号。打开 [家族档案](http://127.0.0.1:3210/)，首次使用自行创建账号，密码至少 10 个字符。请妥善保存密码，目前没有找回流程。优先使用虚构资料试用。
+本机单家庭、单管理员试用版，支持家庭成员提交建议和访客只读访问。打开 [家族档案](http://127.0.0.1:3210/)，首次使用自行创建账号，密码至少 10 个字符。请妥善保存密码，目前没有找回流程。优先使用虚构资料试用。
 
 ## 启动和停止
 
-在项目根目录运行命令。需要 Docker Desktop 或 Docker Engine 和 Compose v2 以上版本。**已有第二阶段数据时**先停止应用，备份旧库并保留镜像，见下方升级说明。新环境用 `docker compose up -d --build --wait` 构建。已构建当前版本时，可直接运行以下命令。
+在项目根目录运行命令。需要 Docker Desktop 或 Docker Engine 和 Compose v2 以上版本。**已有档案时**先停止应用，备份旧库并保留镜像，见下方升级说明。新环境用 `docker compose up -d --build --wait` 构建。已构建当前版本时，可直接运行以下命令。
 
 ```sh
 docker compose up -d --no-build --wait
@@ -35,7 +35,7 @@ docker compose exec -T db psql -U postgres -d family -c "SELECT src.name AS sour
 docker compose exec -T db psql -U postgres -d family -c "SELECT entity, version, before_value->>'name' AS old_name, after_value->>'name' AS new_name FROM revision ORDER BY created_at;"
 ```
 
-`parent`、`adoptive`、`step` 从家长指向孩子，`partner` 两端无方向。应用按会话检查成员资格，数据库对档案正文启用行级隔离。账号和人物分开保存。关系时期可以在页面查询，修改历史仍在数据库核对。
+`parent`、`adoptive`、`step` 从家长指向孩子，`partner` 两端无方向。应用按会话检查成员资格，数据库对档案正文启用行级隔离。账号和人物分开保存。关系时期可以在页面查询，管理员可在“家人协作”中查看历史版本。
 
 ## 照片和头像
 
@@ -44,6 +44,25 @@ docker compose exec -T db psql -U postgres -d family -c "SELECT entity, version,
 选中人物，在右侧点“上传头像”，上传新照片或挑选此人的照片、相册草稿。确认圆形预览后点“保存头像”。树图、列表和人物档案显示居中裁剪的缩略图。新上传的照片默认仅维护者可见，其他账号只能看到已获授权的头像。更换和移除头像都会保留相册照片。
 
 默认 Compose 项目用 `family-tree_media` 卷存储照片。应用容器内的目录为 `/app/media/<档案ID>/<照片ID>/`，其中 `original` 为原图，`copy.jpg` 为分享副本。头像缩略图按需生成。请勿直接改动卷内文件，备份需同时保留数据库与照片。
+
+## 邀请家人和审核
+
+管理员从左侧“家人协作 → 成员授权”生成定向邀请码，私下交给接收者。退出管理员账号后，在同一台电脑登录页点“我有邀请码”。家人核对认领对象和可见人物，确认后加入。请勿共用账号，同一浏览器的标签页共享登录状态。
+
+“我的提交 → 新建草稿”可加入多项修改。保存后点“整组提交”。管理员从“待我审核”核对原值、新值、影响人物和依据。旧版恢复也要经过审核。完整试用流程和限制见[第四阶段验收记录](docs/第四阶段验收记录.md)。
+
+## 从第三阶段升级
+
+先停止应用并保留旧镜像及一致性备份，确保 backups 目录存在，示例名称尚未使用。
+
+```sh
+docker compose stop app
+docker image tag family-tree-app family-tree-before-stage4
+node scripts/archive.mjs backup family-tree ./backups/before-stage4
+docker compose up -d --build --wait
+```
+
+启动自动应用 `005_collaboration.sql`，增加成员角色与认领约束、邀请、变更组、草稿照片、审计和待处理通知。备份校验失败时先用 `docker compose start app` 恢复原服务。回退时先保存当前版本的完整备份。按下文的空项目恢复步骤，改用升级前的旧镜像和配对备份。旧版本无法识别新授权和待审记录，勿直接连接升级后的库。保留原卷，单独核对期间新增的内容和撤权情况。
 
 ## 从第二阶段升级
 
@@ -63,7 +82,7 @@ docker compose up -d --build --wait
 
 如需回退，暂停应用，先备份第三阶段全部资料。用第二阶段源码及对应镜像在独立 Compose 项目中仅启动空数据库，将升级前的转储复制进 db 容器，用 `pg_restore -U postgres -d family --single-transaction` 从文件恢复，再启动旧应用并核对。保留原卷，单独处理升级后的新增资料及照片。
 
-## 第三阶段备份与恢复
+## 第三、四阶段备份与恢复
 
 需要 Node.js 24 和 Docker Compose。在项目根目录执行，项目名按实际部署替换。整个备份期间不启动应用或其他写入程序。备份目录须尚不存在，父目录须存在。首次备份请在项目目录创建 backups 文件夹。
 
@@ -73,7 +92,7 @@ node scripts/archive.mjs backup family-tree ./backups/family-backup-01
 docker compose start app
 ```
 
-确认输出“备份完成”。目录包含 `family.dump`、`media.tar` 和 `manifest.json`。转储排除会话，包含账号散列、历史和全部私密信息。照片包包括原图和草稿。脚本不加密，不要上传或提交，需另存到受保护的独立设备。检查失败请保留原卷，重新启动应用后排查，再更换目录重试。
+确认输出“备份完成”。目录包含 `family.dump`、`media.tar` 和 `manifest.json`。转储排除会话，恢复脚本会作废未消费的邀请。备份包含账号散列、历史和全部私密信息。照片包包括原图和草稿。脚本不加密，不要上传或提交，需另存到受保护的独立设备。检查失败请保留原卷，重新启动应用后排查，再更换目录重试。
 
 仅恢复来源可信的本机备份。以下示例使用独立的新项目名，事先确保测试端口可用。在项目根目录用第二份 Compose 配置指定恢复端口，或先在当前终端设置环境变量 `FAMILY_PORT=3226`（PowerShell 用 `$env:FAMILY_PORT="3226"`）。
 

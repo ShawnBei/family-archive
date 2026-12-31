@@ -5,6 +5,8 @@ import swagger from '@fastify/swagger'
 import serve from '@fastify/static'
 import { resolve } from 'node:path'
 import { migrate, pool, Problem } from './db.js'
+import { invitations } from './invitations.js'
+import { changes } from './changes.js'
 import { authRoutes } from './auth.js'
 import { treeRoutes } from './tree.js'
 import { memoryRoutes } from './memories.js'
@@ -17,7 +19,7 @@ const app = Fastify({
 await migrate()
 await app.register(cookie)
 await app.register(rateLimit, { global: false })
-await app.register(swagger, { openapi: { info: { title: '家族档案', version: '0.3.0' } } })
+await app.register(swagger, { openapi: { info: { title: '家族档案', version: '0.4.0' } } })
 
 app.addHook('onRequest', async (request, reply) => {
   reply.header('Cache-Control','private, no-store')
@@ -42,6 +44,8 @@ app.setErrorHandler((error: Error & { statusCode?: number; code?: string }, requ
   reply.code(status).send({ message })
 })
 await app.register(authRoutes, { prefix: '/api/v1' })
+await app.register(invitations, { prefix:'/api/v1' })
+await app.register(changes, { prefix:'/api/v1' })
 await app.register(treeRoutes, { prefix: '/api/v1' })
 await app.register(memoryRoutes, { prefix: '/api/v1' })
 app.get('/api/v1/openapi.json', { schema: { hide: true } }, async () => app.swagger())

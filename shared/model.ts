@@ -24,6 +24,7 @@ export type Drawing = {
   wires:{id:string;kind:Edge['kind'];path:string;label:string;left:number;top:number;joint?:number}[]
 }
 export type Tree = {
+  role:'admin'|'viewer'|'member'
   drawing: Drawing
   selfId: string | null; center: string | null; canEdit: boolean; people: Member[]; edges: Edge[]
   truncated: boolean; more: boolean

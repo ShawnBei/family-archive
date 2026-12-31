@@ -4,7 +4,7 @@ import { eventNames, precisions, sources, publicFields, privateFields, eventDate
 
 export type Edit = {kind:'profile'|'event'|'photo'; id?:string}
 type FormProps = {
-  album:Album; selected:string; edit:Edit; busy:boolean
+  proposal?:boolean; album:Album; selected:string; edit:Edit; busy:boolean
   cancel:()=>void; save:(path:string,data:object,version?:number)=>void
 }
 
@@ -12,7 +12,7 @@ function options(labels:Record<string,string>) {
   return Object.entries(labels).map(([value,label]) => <option key={value} value={value}>{label}</option>)
 }
 
-export function MemoryForm({album,selected,edit,busy,cancel,save}:FormProps) {
+export function MemoryForm({album,selected,edit,busy,cancel,save,proposal}:FormProps) {
   const profile = album.profiles.find(item => item.id === selected)
   const entry = album.events.find(item => item.id === edit.id)
   const photo = album.photos.find(item => item.id === edit.id)
@@ -35,7 +35,7 @@ export function MemoryForm({album,selected,edit,busy,cancel,save}:FormProps) {
     const shared = data.has('shared')
     if (edit.kind === 'profile') {
       const read = (fields:object) => Object.fromEntries(Object.keys(fields).map(key => [key,value(key)]))
-      save('/profiles/'+selected,{fields:read(publicFields),sensitive:read(privateFields),shared},profile?.version ?? 0)
+      save('/profiles/'+selected,{fields:read(publicFields),...(!proposal && {sensitive:read(privateFields)}),shared},profile?.version ?? 0)
     } else if (edit.kind === 'event') {
       const dateText = value('dateText')
       const startYear = precision === 'day' && !lunar ? Number(dateText.slice(0,4)) : Number(value('startYear')) || null
@@ -57,8 +57,8 @@ export function MemoryForm({album,selected,edit,busy,cancel,save}:FormProps) {
     {edit.kind === 'profile' && <>
       <p>生卒时间在大事记中通过出生和去世事件记录。</p>
       <div className="form-grid">{profileInputs(publicFields,profile?.fields)}</div>
-      <h3>私密资料 · 仅维护者可见</h3>
-      <div className="form-grid">{profileInputs(privateFields,profile?.sensitive)}</div>
+      {!proposal && <><h3>私密资料 · 仅维护者可见</h3>
+      <div className="form-grid">{profileInputs(privateFields,profile?.sensitive)}</div></> }
     </>}
     {edit.kind === 'event' && <>
       <div className="form-grid">
@@ -96,7 +96,7 @@ export function MemoryForm({album,selected,edit,busy,cancel,save}:FormProps) {
       <label>不同说法及其来源<textarea name="alternative" maxLength={1500} defaultValue={entry?.alternative}/></label>
     </>}
     {edit.kind === 'photo' && photo && <>
-      <img className="preview" src={'/api/v1/media/'+photo.id+'/copy.jpg'} alt="分享副本预览"/>
+      <img className="preview" src={proposal && !photo.version?'/api/v1/contributions/'+photo.id:'/api/v1/media/'+photo.id+'/copy.jpg'} alt="分享副本预览"/>
       <div className="form-grid">
         <label>关联人物<select value={personId} onChange={event => setPersonId(event.target.value)}>
           <option value="">仅关联事件</option>{people}</select></label>
@@ -112,6 +112,6 @@ export function MemoryForm({album,selected,edit,busy,cancel,save}:FormProps) {
     <label className="check"><input name="shared" type="checkbox" disabled={fullBirth} defaultChecked={shared}/>
       {fullBirth ? '完整生日仅维护者可见' : edit.kind === 'profile' ? '向获准查看此人的成员开放基本资料' : '向获准查看相关档案的成员开放'}</label>
     <div className="actions"><button type="button" disabled={busy} onClick={cancel}>取消</button>
-      <button className="primary" disabled={busy}>保存</button></div>
+      <button className="primary" disabled={busy}>{proposal?'加入草稿':'保存'}</button></div>
   </form>
 }
