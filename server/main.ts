@@ -5,6 +5,9 @@ import swagger from '@fastify/swagger'
 import serve from '@fastify/static'
 import { resolve } from 'node:path'
 import { migrate, pool, Problem } from './db.js'
+import { succession } from './succession.js'
+import { sharing } from './sharing.js'
+import { legacyRoutes } from './legacy.js'
 import { invitations } from './invitations.js'
 import { changes } from './changes.js'
 import { authRoutes } from './auth.js'
@@ -19,7 +22,7 @@ const app = Fastify({
 await migrate()
 await app.register(cookie)
 await app.register(rateLimit, { global: false })
-await app.register(swagger, { openapi: { info: { title: '家族档案', version: '0.4.0' } } })
+await app.register(swagger, { openapi: { info: { title: '家族档案', version: '0.5.0' } } })
 
 app.addHook('onRequest', async (request, reply) => {
   reply.header('Cache-Control','private, no-store')
@@ -44,6 +47,9 @@ app.setErrorHandler((error: Error & { statusCode?: number; code?: string }, requ
   reply.code(status).send({ message })
 })
 await app.register(authRoutes, { prefix: '/api/v1' })
+await app.register(succession, { prefix:'/api/v1' })
+await app.register(sharing, { prefix:'/api/v1' })
+await app.register(legacyRoutes, { prefix:'/api/v1' })
 await app.register(invitations, { prefix:'/api/v1' })
 await app.register(changes, { prefix:'/api/v1' })
 await app.register(treeRoutes, { prefix: '/api/v1' })

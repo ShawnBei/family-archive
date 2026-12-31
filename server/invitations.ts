@@ -41,9 +41,9 @@ export async function invitations(app:FastifyInstance) {
     if ((role==='member' && !target) || (target && !people.includes(target))) throw new Problem(422,'请在可见人物中选择认领对象。')
     const found = await client.query('SELECT id,name FROM person WHERE archive_id=$1 AND id=ANY($2::uuid[])',[archiveId,people])
     if (found.rowCount!==people.length) throw missing()
-    const account = (await client.query(`SELECT account.id,member.active FROM account LEFT JOIN membership member
+    const account = (await client.query(`SELECT account.id,member.active,member.awaiting_review FROM account LEFT JOIN membership member
       ON member.account_id=account.id AND member.archive_id=$1 WHERE login=$2`,[archiveId,login])).rows[0]
-    if (account?.active) throw new Problem(409,'该账号已加入。')
+    if (account?.active || account?.awaiting_review) throw new Problem(409,'该账号已加入。')
     const preview = found.rows.map(person => ({...person,claim:person.id===target}))
     const result = await client.query(`INSERT INTO invitation
       (archive_id,issuer,login,role,target,people,preview,token_hash,expires_at,recipient)
@@ -81,7 +81,7 @@ export async function invitations(app:FastifyInstance) {
       const account = (await client.query('SELECT * FROM account WHERE login=$1 AND active',[login])).rows[0]
       if (account) await checkPassword(password,account.password_hash)
       if ((account?.id ?? null)!==invite.recipient) throw invalid()
-      const active = await client.query(`SELECT account_id FROM membership WHERE archive_id=$1 AND active
+      const active = await client.query(`SELECT account_id FROM membership WHERE archive_id=$1 AND (active OR awaiting_review)
         AND (account_id=$2 OR self_id=$3)`,[archive,account?.id,target])
       if (invite.state==='accepted') {
         if (!active.rows.some(row=>row.account_id===account?.id)) throw invalid()
@@ -122,6 +122,7 @@ export async function invitations(app:FastifyInstance) {
       const {version} = result.rows[0]
       checkVersion(request,version-1)
       if (member) {
+        await client.query("UPDATE succession SET state='cancelled',version=version+1 WHERE archive_id=$1 AND candidate=$2 AND state='pending'",args)
         for (const table of ['person_read','relationship_read','login_session'])
           await client.query('DELETE FROM '+table+' WHERE archive_id=$1 AND account_id=$2',args)
         await client.query(`UPDATE invitation SET state='revoked',version=version+1 WHERE archive_id=$1

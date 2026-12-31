@@ -67,6 +67,8 @@ if (operation==='backup') {
   compose([...media,'tar','-C','/app/media','-xf','-'],'media.tar','r')
   if (query("SELECT to_regclass('public.invitation') IS NOT NULL")==='t')
     query("UPDATE invitation SET state='revoked',version=version+1 WHERE state IN ('pending','conflict')")
+  if (query("SELECT to_regclass('public.succession') IS NOT NULL")==='t')
+    query("UPDATE succession SET state='cancelled',version=version+1 WHERE state='pending'")
   const restored = verify()
   if (JSON.stringify(restored)!==JSON.stringify(saved.snapshot) || query('SELECT count(*) FROM login_session')!=='0')
     throw new Error('恢复后记录数量、媒体或会话核对失败。')

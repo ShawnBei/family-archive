@@ -93,8 +93,9 @@ export async function memoryRoutes(app:FastifyInstance) {
       const admin = await audience(client,identity,request.query.viewer)
       const args = [identity.archiveId]
       const people = await client.query('SELECT id,name FROM person WHERE archive_id=$1 ORDER BY created_at,id',args)
-      const profiles = await client.query(`SELECT id,fields,shared,${admin ? 'sensitive,version' : 'version'}
-        FROM biography WHERE archive_id=$1`,args)
+      const profiles = await client.query(`SELECT id,fields,shared,version,
+        CASE WHEN $2 AND coalesce(sensitive_owner,(SELECT creator_id FROM archive WHERE id=$1))=$3 THEN sensitive END AS sensitive
+        FROM biography WHERE archive_id=$1`,[identity.archiveId,admin,identity.accountId])
       const events = await client.query(`SELECT id,version,details FROM life_event WHERE archive_id=$1
         ORDER BY start_year NULLS LAST,updated_at,id`,args)
       const photos = await client.query(`SELECT id,version,person_id AS "personId",event_id AS "eventId",caption,source,shared
@@ -105,15 +106,18 @@ export async function memoryRoutes(app:FastifyInstance) {
 
   app.patch<{Params:{id:string};Body:Profile}>('/profiles/:id',{bodyLimit:65536,schema:{
     params,headers:versioned,body:object({fields:fields(publicFields),sensitive:fields(privateFields),shared:flag})
-  }}, request => change(request,async (client,{archiveId}) => {
+  }}, request => change(request,async (client,{archiveId,accountId}) => {
     const {id} = request.params
     const {fields,sensitive,shared} = request.body
     await requirePeople(client,archiveId,[id])
-    const prior = await client.query('SELECT version FROM biography WHERE archive_id=$1 AND id=$2',[archiveId,id])
+    const prior = await client.query(`SELECT version,coalesce(sensitive_owner,(SELECT creator_id FROM archive WHERE id=$1)) AS owner
+      FROM biography WHERE archive_id=$1 AND id=$2`,[archiveId,id])
+    if (prior.rowCount && prior.rows[0].owner!==accountId && Object.values(sensitive!).some(Boolean))
+      throw new Problem(403,'私密资料仅限原记录人修改。')
     checkVersion(request,prior.rows[0]?.version ?? 0)
-    await client.query(`INSERT INTO biography(archive_id,id,fields,sensitive,shared) VALUES ($1,$2,$3,$4,$5)
-      ON CONFLICT (archive_id,id) DO UPDATE SET fields=$3,sensitive=$4,shared=$5,
-      version=biography.version+1,updated_at=now()`,[archiveId,id,fields,sensitive,shared])
+    await client.query(`INSERT INTO biography(archive_id,id,fields,sensitive,shared,sensitive_owner) VALUES ($1,$2,$3,$4,$5,$6)
+      ON CONFLICT (archive_id,id) DO UPDATE SET fields=$3,sensitive=CASE WHEN $7 THEN $4 ELSE biography.sensitive END,shared=$5,
+      version=biography.version+1,updated_at=now()`,[archiveId,id,fields,sensitive,shared,accountId,!prior.rowCount || prior.rows[0].owner===accountId])
     return id
   }))
 

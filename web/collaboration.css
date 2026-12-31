@@ -9,3 +9,7 @@
 .collaboration .memory-tabs button { min-width:76px }
 .collaboration .between { flex-wrap:wrap }
 .entry label[hidden] { display:none }
+.collaboration .between { display:flex; align-items:center; gap:10px }
+.collaboration label.check { line-height:1.55 }
+.collaboration fieldset:disabled { opacity:.68 }
+.entry form { min-width:0 }

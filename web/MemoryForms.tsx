@@ -57,7 +57,8 @@ export function MemoryForm({album,selected,edit,busy,cancel,save,proposal}:FormP
     {edit.kind === 'profile' && <>
       <p>生卒时间在大事记中通过出生和去世事件记录。</p>
       <div className="form-grid">{profileInputs(publicFields,profile?.fields)}</div>
-      {!proposal && <><h3>私密资料 · 仅维护者可见</h3>
+      {!proposal && profile && !profile.sensitive && <p>私密资料由原记录人保管，不随交接转让。</p>}
+      {!proposal && (!profile || profile.sensitive) && <><h3>私密资料 · 仅原记录人可见</h3>
       <div className="form-grid">{profileInputs(privateFields,profile?.sensitive)}</div></> }
     </>}
     {edit.kind === 'event' && <>

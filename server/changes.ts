@@ -91,6 +91,9 @@ export async function changes(app:FastifyInstance) {
       const action = review?request.body.action:operation
       let state:Group['state']
       if (review && group.state!=='submitted') throw illegal()
+      if (action==='approve' && group.mine && (await client.query(`SELECT FROM membership JOIN account ON account.id=account_id
+        WHERE archive_id=$1 AND account_id<>$2 AND membership.active AND account.active AND role='admin'`,[archiveId,accountId])).rowCount)
+        throw new Problem(403,'请另一位管理员审核你的提交。')
       if (['reject','return','withdraw'].includes(action) && !note) throw new Problem(422,'请填写原因。')
       if (action==='discard') {
         if (group.state!=='draft') throw illegal()

@@ -8,6 +8,8 @@ import { descriptor, displayName } from './layout.js'
 import { Editor, type Mode, type Props } from './Editor.js'
 import { api } from './api.js'
 import { Collaboration } from './Collaboration.js'
+import { Stewardship } from './Stewardship.js'
+import { Archive } from 'lucide-react'
 import { Memories, type Tab } from './Memories.js'
 import { BookOpen, Images, MapPin } from 'lucide-react'
 
@@ -47,6 +49,7 @@ export function FamilyTree(props: Props & {masthead: ReactNode; navigate:(query:
   const [editor,setEditor] = useState<Mode | null>(null)
   const [memory,setMemory] = useState<Tab>()
   const [collaborate,setCollaborate] = useState(false)
+  const [managing,setManaging] = useState(false)
   const [avatar,setAvatar] = useState(false)
   const [view,setView] = useState<View>({})
   const [folds,setFolds] = useState<Record<string,string[]>>({})
@@ -155,6 +158,7 @@ export function FamilyTree(props: Props & {masthead: ReactNode; navigate:(query:
       {tree.more && Number(view.limit ?? 80)<999 && <button disabled={busy} onClick={() => update({limit:String(Math.min(Number(view.limit ?? 80)+80,999))})}>显示更多人物</button>}
       <div className="memory-links">
         {tree.role!=='viewer' && <button onClick={()=>setCollaborate(true)}><UsersRound size={17}/>家人协作</button>}
+        {tree.role!=='viewer' && <button onClick={()=>setManaging(true)}><Archive size={17}/>{tree.canEdit?'管理交接与导出':'管理邀请'}</button>}
         <button onClick={() => setMemory('events')}><BookOpen size={17}/>大事记</button>
         <button onClick={() => setMemory('places')}><MapPin size={17}/>城市足迹</button>
         <button onClick={() => setMemory('photos')}><Images size={17}/>家庭照片</button>
@@ -218,6 +222,7 @@ export function FamilyTree(props: Props & {masthead: ReactNode; navigate:(query:
       </aside>
     {editor && person && <Editor {...props} person={person} cancel={() => edit(null)} mode={editor} year={view.year}/>}
     {avatar && person && <AvatarEditor {...props} person={person} close={() => {clear();setAvatar(false)}}/>}
+    {managing && <Stewardship admin={tree.canEdit} close={()=>setManaging(false)}/>}
     {collaborate && <Collaboration admin={tree.canEdit} selected={selected} close={()=>{
       setCollaborate(false)
       run(async ()=>navigate('?'+new URLSearchParams(view)))
