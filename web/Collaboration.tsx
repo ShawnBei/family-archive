@@ -5,13 +5,14 @@ import { eventDate, eventNames, publicFields, sources, type Album } from '../sha
 import { states, kinds, type Directory, type Group, type History, type Value } from '../shared/changes.js'
 import { api, ApiError } from './api.js'
 import { Members } from './Members.js'
+import { Links } from './Links.js'
 import { Proposal } from './Proposal.js'
 import './collaboration.css'
 
 export type Send = (path:string,body:object,version?:number,done?:()=>void)=>void
-const tabs = {mine:'我的提交',review:'待我审核',members:'成员授权',history:'历史版本'}
+const tabs = {mine:'我的提交',review:'待我审核',members:'成员授权',history:'历史版本',links:'档案关联'}
 type Tab = keyof typeof tabs
-type Data = {people:Person[];album:Album;groups:Group[];members?:Directory;history?:History[]}
+type Data = {scope:string[];people:Person[];album:Album;groups:Group[];members?:Directory;history?:History[]}
 
 export function describe(value:Value|null|undefined,name:(id:string)=>string) {
   if (!value) return '无'
@@ -38,11 +39,13 @@ export function Collaboration({admin,selected,close}:{admin:boolean;selected:str
   const pending = useRef<{input:string;key:string}|undefined>(undefined)
   const top = ()=>dialog.current?.scrollTo(0,0)
   async function reload() {
-    const [people,album,groups,members,history] = await Promise.all([
+    const [people,album,groups,members,history,scope] = await Promise.all([
       api<Person[]>('/people'),api<Album>('/memories'),api<Group[]>('/changes'),
-      admin?api<Directory>('/members'):undefined,admin?api<History[]>('/history'):undefined
+      admin?api<Directory>('/members'):undefined,admin?api<History[]>('/history'):undefined,
+      admin?[]:api<string[]>('/delegation')
     ])
-    setData({people,album,groups,members,history})
+    setData({people,album,groups,members,history,scope})
+    if (!admin && !scope.length) setTab('mine')
   }
   function fail(reason:unknown) {
     if (reason instanceof ApiError && reason.status===401) location.reload()
@@ -70,7 +73,7 @@ export function Collaboration({admin,selected,close}:{admin:boolean;selected:str
       if (reason instanceof ApiError && [409,412].includes(reason.status)) await reload().catch(fail)
     } finally {setBusy(false)}
   }
-  const groups = data?.groups.filter(item=>tab==='review'?item.state==='submitted':item.mine)??[]
+  const groups = data?.groups.filter(item=>tab==='review'?item.state==='submitted' && (admin || !item.mine):item.mine)??[]
   const name = (id:string)=>data?.people.find(item=>item.id===id)?.name??id.slice(0,8)
   function card(group:Group) {
     const path = '/changes/'+group.id+'/'
@@ -138,14 +141,16 @@ export function Collaboration({admin,selected,close}:{admin:boolean;selected:str
     <fieldset disabled={busy}>
       {!data ? <p>正在读取…</p> : editing!==undefined ? <Proposal group={editing??undefined} album={data.album} selected={selected}
         people={data.people} send={send} cancel={()=>{edit(undefined);setError('');top()}}/>:<>
-        {admin && <div className="memory-tabs">{(Object.keys(tabs) as Tab[]).map(key=>
+        {!!data.scope.length && <p className="notice">受托审核 · {data.scope.map(name).join('、')}</p>}
+        {(admin || !!data.scope.length) && <div className="memory-tabs">{(Object.keys(tabs) as Tab[]).filter(key=>admin || key==='mine'||key==='review').map(key=>
           <button key={key} aria-pressed={tab===key} onClick={()=>{setTab(key);setError('')}}>{tabs[key]}
-            {key==='review'?' '+data.groups.filter(item=>item.state==='submitted').length:''}</button>)}</div>}
+            {key==='review'?' '+data.groups.filter(item=>item.state==='submitted' && (admin || !item.mine)).length:''}</button>)}</div>}
         <div className="row">
           <button className="plain" onClick={()=>{setError('');reload().catch(fail)}}>刷新</button>
           {tab==='mine' && <button className="primary" onClick={()=>edit(null)}>新建草稿</button>}
         </div>
         {tab==='members' && data.members && <Members directory={data.members} people={data.people} send={send}/>}
+        {tab==='links' && <Links/>}
         {tab==='history' && <>
           <p>恢复会生成待审变更。基本资料只恢复公开字段，照片只恢复关联、说明和分享设置。</p>
           <input type="search" value={filter} onChange={event=>setFilter(event.target.value)} placeholder="搜索人物、事件或内容"/>

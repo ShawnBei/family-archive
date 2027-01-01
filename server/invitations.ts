@@ -25,7 +25,7 @@ export async function invitations(app:FastifyInstance) {
     const invites = await client.query(`SELECT id,login,role,target,people,version,expires_at AS "expiresAt",
       CASE WHEN state='pending' AND expires_at<=now() THEN 'expired' ELSE state END AS state
       FROM invitation WHERE archive_id=$1 ORDER BY expires_at DESC`,args)
-    const members = await client.query(`SELECT account_id AS id,login,role,self_id AS target,permission_version AS version,
+    const members = await client.query(`SELECT account_id AS id,login,role,self_id AS target,permission_version AS version,review_scope AS "reviewScope",review_version AS "reviewVersion",
       ARRAY(SELECT person_id FROM person_read WHERE archive_id=$1 AND account_id=account.id) AS people
       FROM membership JOIN account ON account_id=account.id
       WHERE archive_id=$1 AND membership.active AND role!='admin' ORDER BY login`,args)
@@ -43,7 +43,7 @@ export async function invitations(app:FastifyInstance) {
     if (found.rowCount!==people.length) throw missing()
     const account = (await client.query(`SELECT account.id,member.active,member.awaiting_review FROM account LEFT JOIN membership member
       ON member.account_id=account.id AND member.archive_id=$1 WHERE login=$2`,[archiveId,login])).rows[0]
-    if (account?.active || account?.awaiting_review) throw new Problem(409,'该账号已加入。')
+    if (account && (account.active!==false || account.awaiting_review)) throw new Problem(409,'该账号不能接受本次邀请。')
     const preview = found.rows.map(person => ({...person,claim:person.id===target}))
     const result = await client.query(`INSERT INTO invitation
       (archive_id,issuer,login,role,target,people,preview,token_hash,expires_at,recipient)

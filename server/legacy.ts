@@ -15,7 +15,7 @@ const magic = Buffer.from('FAMILY01')
 const limit = 96*1024*1024
 const phrase = {type:'string',minLength:16,maxLength:200,pattern:'\\S'}
 const tables = ['account','archive','membership','person','relationship','person_read','relationship_read',
-  'kin_label','biography','life_event','event_actor','photograph','change_set','revision'] as const
+  'kin_label','biography','life_event','event_actor','photograph','change_set','revision','alias_history'] as const
 type Row = Record<string,any>
 type Table = typeof tables[number]
 type Records = Record<Table,Row[]>
@@ -43,14 +43,19 @@ async function decrypt(input:Buffer,passphrase:string):Promise<Bundle> {
     decipher.setAuthTag(input.subarray(-16))
     const bundle=JSON.parse(Buffer.concat([decipher.update(input.subarray(36,-16)),decipher.final()]).toString())
     if (bundle.manifest.version!==1) throw new Error()
+    if (!bundle.records.alias_history && !bundle.manifest.checks.alias_history) {
+      bundle.records.alias_history=[]
+      bundle.manifest.checks.alias_history=digest('[]')
+    }
     for (const table of tables) {
       if (!Array.isArray(bundle.records[table]) || bundle.manifest.checks[table]!==digest(JSON.stringify(bundle.records[table]))) throw new Error()
     }
     return bundle
   } catch { throw new Problem(422,'恢复口令、包版本或完整性校验未通过。') }
 }
-const exclusions=['个人私密字段及其历史','未关联照片和投稿草稿','未发布的变更','会话、邀请和下载链接']
+const exclusions=['个人私密字段及其历史','未关联照片和投稿草稿','未发布的变更','会话、邀请、分支审核委派、跨档案关联及下载链接']
 async function capture(client:PoolClient,identity:Identity) {
+  await client.query("SELECT set_config('family.export_all','yes',true)")
   const records={} as Records
   const queries:Partial<Record<Table,string>>={
     account:'SELECT * FROM account WHERE id IN (SELECT account_id FROM membership WHERE archive_id=$1)',
@@ -121,8 +126,16 @@ async function restore(client:PoolClient,bundle:Bundle,login:string,password:str
   for (const group of records.change_set) for (const item of group.items)
     if (item.type==='photo') item.id=photos.get(item.id)??item.id
 
+  for (const merge of records.alias_history) {
+    merge.refs.photos=merge.refs.photos.map((id:string)=>photos.get(id)??id)
+    merge.checkpoint=''
+  }
   const claims=records.membership.map(row=>[row.account_id,row.self_id])
   for (const row of records.membership) {
+    row.review_scope=[]
+    row.review_version=(row.review_version??0)+1
+    row.delegated_by=null
+    row.delegated_at=null
     row.self_id=null
     row.awaiting_review=(row.active || row.awaiting_review) && row.account_id!==account.id
     row.active=row.account_id===account.id

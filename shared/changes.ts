@@ -23,4 +23,4 @@ export type Group = {
 export type History = {id:string;entityId:string;version:number;type:Kind;value:Value;before:Value|null;login:string;created:string;latest:number;author?:string;evidence?:string}
 export type MemberInfo = {id:string;login:string;role:'viewer'|'member';people:string[];target:string|null;version:number}
 export type Invitation = MemberInfo & {state:'pending'|'expired'|'conflict'|'accepted'|'revoked';expiresAt:string}
-export type Directory = {members:MemberInfo[];invites:Invitation[]}
+export type Directory = {members:(MemberInfo & {reviewVersion:number;reviewScope:string[]})[];invites:Invitation[]}

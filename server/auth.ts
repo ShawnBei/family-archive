@@ -37,11 +37,13 @@ export async function identify(client: PoolClient, request: FastifyRequest): Pro
   return rows[0]
 }
 
-async function initialize(client: PoolClient, login: string, password: string) {
+async function initialize(client: PoolClient, login: string, password: string, independent=false) {
   await client.query("SELECT pg_advisory_xact_lock(hashtext('family.setup'))")
-  if ((await client.query('SELECT FROM account LIMIT 1')).rowCount) {
+  if (!independent && (await client.query('SELECT FROM account LIMIT 1')).rowCount) {
     throw new Problem(409, '管理员已创建，请刷新后登录。')
   }
+  if (independent && (await client.query("SELECT FROM account WHERE login=$1 UNION ALL SELECT FROM invitation WHERE login=$1 AND state='pending' AND expires_at>now()",[login])).rowCount)
+    throw new Problem(409,'请使用新的独立账号。')
   const encoded = await encodePassword(password)
   const account = await client.query('INSERT INTO account(login,password_hash) VALUES ($1,$2) RETURNING id', [login, encoded])
   const accountId = account.rows[0].id
@@ -71,7 +73,7 @@ export async function authRoutes(app: FastifyInstance) {
     return { initialized, login: identity?.login ?? null }
   }))
 
-  for (const path of ['/setup','/login']) {
+  for (const path of ['/setup','/login','/archives']) {
     app.post<{ Body: Credentials }>(path, {
       config: { rateLimit: { max: 8, timeWindow: '1 minute' } },
       schema: { body: {
@@ -85,8 +87,8 @@ export async function authRoutes(app: FastifyInstance) {
       const login = request.body.login.trim()
       const token = randomToken()
       await transaction(async client => {
-        const verify = path === '/setup' ? initialize : authenticate
-        const { accountId, archiveId } = await verify(client, login, request.body.password)
+        const { accountId, archiveId } = path==='/login'?await authenticate(client,login,request.body.password)
+          : await initialize(client,login,request.body.password,path==='/archives')
         await client.query('SELECT FROM archive WHERE id=$1 FOR SHARE',[archiveId])
         const active = await client.query('SELECT FROM membership WHERE archive_id=$1 AND account_id=$2 AND active',[archiveId,accountId])
         if (!active.rowCount) throw new Problem(401,'账号或密码不正确。')

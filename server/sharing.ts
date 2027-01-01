@@ -44,10 +44,42 @@ function gedcom(people:Person[],edges:Edge[],events:EventRecord[]) {
 function escapeHtml(value:string) {
   return value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 }
+function booklets(people:Person[],edges:Edge[],name:(id:string)=>string) {
+  const remaining=new Set(people.map(person=>person.id))
+  const volumes:string[][]=[]
+  while (remaining.size) {
+    const queue=[remaining.values().next().value!]
+    const branch:string[]=[]
+    for (const id of queue) {
+      if (!remaining.delete(id)) continue
+      branch.push(id)
+      for (const edge of edges) {
+        if (edge.source===id) queue.push(edge.target)
+        if (edge.target===id) queue.push(edge.source)
+      }
+    }
+    while (branch.length) volumes.push(branch.splice(0,12))
+  }
+  const index=new Map(volumes.flatMap((volume,number)=>volume.map(id=>[id,number+1] as const)))
+  return volumes.map((volume,number)=>{
+    const cards=volume.map(id=>{
+      const links=edges.filter(edge=>edge.source===id || edge.target===id).map(edge=>{
+        const other=edge.source===id?edge.target:edge.source
+        const title=edge.kind==='partner'?'伴侣':edgeNames[edge.kind]+(edge.source===id?'子女':'家长')
+        const ref=index.get(other)
+        return '<li>'+title+' · '+name(other)+(ref===number+1?'':'（见第 '+ref+' 册）')+'</li>'
+      })
+      return '<article><b>'+name(id)+'</b><ul>'+links.join('')+'</ul></article>'
+    })
+    return '<section><h2>第 '+(number+1)+' 册　共 '+volumes.length+' 册</h2><div class="cards">'+cards.join('')+'</div></section>'
+  })
+}
+
 export async function sharing(app:FastifyInstance) {
-  app.post<{Body:{kind:'gedcom'|'share';viewer:string;people:string[];password:string;photos:boolean}}>('/exports/selected',
-    {config,bodyLimit:65536,schema:{headers,body:object({kind:{enum:['gedcom','share']},viewer:uuid,password:passwordField,
-      people:{type:'array',items:uuid,minItems:1,maxItems:1000,uniqueItems:true},photos:{type:'boolean'}})}},async (request,reply)=>{
+  app.post<{Body:{kind:'gedcom'|'share'|'book';viewer:string;people:string[];password:string;photos:boolean;preview?:boolean;proof?:string}}>('/exports/selected',
+    {config,bodyLimit:65536,schema:{headers,body:{...object({kind:{enum:['gedcom','share','book']},viewer:uuid,password:passwordField,
+      people:{type:'array',items:uuid,minItems:1,maxItems:1000,uniqueItems:true},photos:{type:'boolean'},
+      preview:{type:'boolean'},proof:{type:'string',pattern:'^[a-f0-9]{64}$'}}),required:['kind','viewer','people','password','photos']}}},async (request,reply)=>{
       const {kind,viewer,people:ids,password,photos}=request.body
       const content=await access(request,async (client,identity)=>{
         await recheck(client,identity,password)
@@ -60,18 +92,21 @@ export async function sharing(app:FastifyInstance) {
           AND source=ANY($2) AND target=ANY($2) ORDER BY id`,args)).rows
         const events=(await client.query<EventRecord>(`SELECT id,details FROM life_event WHERE archive_id=$1 ORDER BY start_year,id`,[archiveId]))
           .rows.filter(event=>event.details.actors.every(actor=>ids.includes(actor.personId)))
-        await audit(client,archiveId,accountId,randomUUID(),'export_'+kind,1,viewer)
+        await audit(client,archiveId,accountId,randomUUID(),(request.body.preview?'preview_':'export_')+kind,1,viewer)
         if (kind==='gedcom') return gedcom(people,edges,events)
-        const name=(id:string)=>escapeHtml(people.find(person=>person.id===id)!.name)
+        const names=new Map(people.map((person,index)=>[person.id,escapeHtml(person.name)+
+          (people.some(other=>other.id!==person.id && other.name===person.name)?' #'+(index+1):'')]))
+        const name=(id:string)=>names.get(id)!
         const html=['<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">',
-          '<title>家族记忆</title><style>body{font:17px/1.8 system-ui;color:#182a44;margin:5vw auto;padding:1em;max-width:760px}figure{break-inside:avoid}img{max-width:100%;max-height:65vh}h2{color:#195d55}</style>',
-          '<h1>家族记忆</h1><p>'+people.map(person=>name(person.id)).join('、')+'</p>']
+          '<title>家族记忆</title><style>body{font:16px/1.7 system-ui;color:#182a44;margin:auto;padding:1em;max-width:800px;overflow-wrap:anywhere}figure,article{break-inside:avoid}img{max-width:100%;max-height:65vh}h2{color:#195d55}section+section{break-before:page}.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}article{border:1px solid #ccd8df;border-radius:8px;padding:10px}ul{margin:0;padding-left:20px} @media print{body{font-size:10pt;padding:0} @page{size:A4;margin:14mm}}</style>']
+        if (kind==='book') return [...html,'<h1>家族关系分册</h1>',...booklets(people,edges,name),'</html>'].join('\n')
+        html.push('<h1>家族记忆</h1><p>'+people.map(person=>name(person.id)).join('、')+'</p>')
         for (const edge of edges) html.push('<p>'+name(edge.source)+' · '+edgeNames[edge.kind]+' · '+name(edge.target)+'</p>')
         for (const {details} of events) html.push('<h2>'+escapeHtml(eventDate(details))+' · '+eventNames[details.kind]+'</h2><p>'+
           details.actors.map(actor=>name(actor.personId)).join('、')+'</p><p>'+escapeHtml([details.origin,details.city,details.story].filter(Boolean).join(' · '))+'</p>')
         if (photos) {
           const allowed=await client.query(`SELECT id,copy_hash,caption FROM photograph WHERE archive_id=$1
-            AND (person_id IS NULL OR person_id=ANY($2)) AND (event_id IS NULL OR event_id=ANY($3))`,
+            AND (person_id IS NULL OR person_id=ANY($2)) AND (event_id IS NULL OR event_id=ANY($3)) ORDER BY id`,
             [...args,events.map(event=>event.id)])
           let total=0
           for (const photo of allowed.rows) {
@@ -84,6 +119,9 @@ export async function sharing(app:FastifyInstance) {
         }
         return [...html,'</html>'].join('\n')
       })
+      const proof=digest(JSON.stringify([viewer,ids,kind,photos,digest(content)]))
+      if (request.body.preview) return {content,proof}
+      if (kind!=='gedcom' && request.body.proof!==proof) throw new Problem(412,'请重新预览并确认当前内容。')
       return reply.type('application/octet-stream').header('Content-Disposition','attachment; filename="family.'+(kind==='gedcom'?'ged':'html')+'"').send(Buffer.from(content))
     })
 }

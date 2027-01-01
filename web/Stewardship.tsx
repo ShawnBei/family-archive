@@ -9,7 +9,7 @@ type Member=RecordId & {role:'admin'|'member'|'viewer';login:string;held:boolean
 type Directory={members:Member[];pending:(RecordId & {issuer:string;candidate:string;expires:string})[]}
 const actions={nominate:'邀请共同管理',accept:'确认接任',cancel:'撤销邀请',decline:'谢绝邀请',resign:'卸任管理员',resume:'恢复原授权',remove:'不再授权'}
 const roles={admin:'管理员',member:'家庭成员',viewer:'访客'}
-const output={share:'亲友分享',gedcom:'GEDCOM 7',legacy:'加密传承包'}
+const output={share:'亲友分享',book:'家族关系分册',gedcom:'GEDCOM 7',legacy:'加密传承包'}
 const scope='共同管理员可维护整份档案，包括未分享的关系、经历和已关联的原图，可审核、授权及导出。个人私密字段和未关联的照片草稿仍归原记录人。'
 const passwordInput=<label>当前账号密码<input name="password" type="password" required minLength={10} maxLength={128} autoComplete="current-password"/></label>
 type Task=(work:()=>Promise<void>)=>void
@@ -20,6 +20,8 @@ function ExportPanel({members,run}:{members:Member[];run:Task}) {
   const [people,setPeople]=useState<Album['people']>([])
   const [ids,setIds]=useState<string[]>([])
   const [notice,setNotice]=useState('')
+  const [preview,setPreview]=useState<{content:string;proof:string}>()
+  const printable=kind==='share'||kind==='book'
   function choose(id:string) {
     setViewer(id)
     setPeople([])
@@ -36,45 +38,56 @@ function ExportPanel({members,run}:{members:Member[];run:Task}) {
     run(async()=>{
       const legacy=kind==='legacy'
       if (legacy && phrase!==input.get('repeat')) throw new Error('两次恢复口令不一致。')
+      const selected={kind,password,viewer,people:ids,photos:input.has('photos')}
+      if (printable && !preview) {
+        setPreview(await api<{content:string;proof:string}>('/exports/selected',{...selected,preview:true}))
+        return
+      }
       const response=await fetch('/api/v1/exports/'+(legacy?'legacy':'selected'),{
         method:'POST',headers:{'Content-Type':'application/json','X-Family-Request':'1','Idempotency-Key':crypto.randomUUID()},
-        body:JSON.stringify(legacy?{password,phrase}:{kind,password,viewer,people:ids,photos:input.has('photos')})
+        body:JSON.stringify(legacy?{password,phrase}:{...selected,proof:preview?.proof})
       })
-      if (!response.ok) throw new Error((await response.json()).message)
+      if (!response.ok) {setPreview(undefined);throw new Error((await response.json()).message)}
       const link=document.createElement('a')
       link.href=URL.createObjectURL(await response.blob())
-      link.download='family-'+new Date().toISOString().slice(0,10)+'.'+(legacy?'ftpack':kind==='share'?'html':'ged')
+      link.download=(kind==='book'?'book-':'family-')+new Date().toISOString().slice(0,10)+'.'+(legacy?'ftpack':printable?'html':'ged')
       link.click()
       setTimeout(()=>URL.revokeObjectURL(link.href),30000)
       form.querySelectorAll<HTMLInputElement>('input[type=password]').forEach(field=>field.value='')
-      setNotice('已生成 '+link.download+'，请检查浏览器下载记录。')
+      setPreview(undefined)
+      setNotice('已生成 '+link.download+(printable?'，打开下载文件后可打印。':'，请检查浏览器下载记录。'))
     })
   }
-  return <form onSubmit={download}>
+  return <form onSubmit={download} onChange={event=>{if (event.target.getAttribute('name')!=='confirm') setPreview(undefined)}}>
     <label>导出用途<select value={kind} onChange={event=>{setKind(event.target.value as keyof typeof output);setNotice('')}}>
       {Object.entries(output).map(([key,name])=><option value={key} key={key}>{name}</option>)}
     </select></label>
     {kind==='legacy'?<>
       <p className="notice">含正式人物、关系、事件、来源、已关联的原图与副本、历史、已发布审核、账号密码散列和授权清单。请离线保管，切勿发送给亲友。</p>
-      <p>排除个人私密字段及其历史、草稿、未决提交、邀请、会话和旧下载链接。包上限 96 MiB。恢复时还需要包内有效的管理员账号密码。</p>
+      <p>排除个人私密字段及其历史、草稿、未决提交、邀请、分支审核委派、跨档案关联、会话和旧下载链接。包上限 96 MiB。恢复时还需要包内有效的管理员账号密码。</p>
       <div className="form-grid">{['phrase','repeat'].map((field,index)=><label key={field}>{index?'再次输入恢复口令':'独立恢复口令'}
         <input type="password" name={field} autoComplete="new-password" required minLength={16} maxLength={200} placeholder="至少 16 个字符"/></label>)}</div>
       <label className="check"><input type="checkbox" required/>我已将恢复口令另行保存，丢失将无法解密。</label>
     </>:<>
-      <p>{kind==='share'?'生成可离线打印的网页，仅含所选人物、开放关系和共同可见的事件。请核对口述和画面中的个人信息。':
+      <p>{kind==='book'?'按开放关系分册，每册最多 12 人，跨册关系标明册号。下载后可按 A4 打印。':kind==='share'?'生成可离线打印的网页，仅含所选人物、开放关系和共同可见的事件。请核对口述和画面中的个人信息。':
         '交换文件含姓名、性别、开放的生育和婚配关系及单人公历生卒年。未映射字段列在文件头。'}</p>
       <label>按接收者权限筛选<select required value={viewer} onChange={event=>choose(event.target.value)}>
         <option value="">选择已加入的成员或访客</option>
         {members.filter(item=>!item.held && item.role!=='admin').map(item=><option key={item.id} value={item.id}>{item.login}</option>)}
       </select></label>
-      {viewer && <><strong>选择人物 · 已选 {ids.length} 人</strong><div className="scope-list">{people.map(person=>
+      {viewer && <><div className="between"><strong>选择人物 · 已选 {ids.length} 人</strong>
+        <button type="button" className="plain" disabled={people.length>1000} onClick={()=>{setPreview(undefined);setIds(ids.length===people.length?[]:people.map(item=>item.id))}}>
+          {ids.length===people.length?'清除选择':'全选可见人物'}</button></div><div className="scope-list">{people.map(person=>
         <label className="check" key={person.id}><input type="checkbox" checked={ids.includes(person.id)}
           onChange={event=>setIds(event.target.checked?[...ids,person.id]:ids.filter(id=>id!==person.id))}/>{person.name} · {person.id.slice(0,6)}</label>)}</div></>}
       {kind==='share' && <label className="check"><input name="photos" type="checkbox"/>附带已去除元数据的照片副本</label>}
       <p>文件保存后无法远程收回，请在分享前打开核对。</p>
     </>}
     {passwordInput}
-    <button className="primary" disabled={kind!=='legacy' && !ids.length}>下载{output[kind]}</button>
+    {preview && <><h3>核对接收内容</h3>
+      <iframe sandbox="" title="导出内容预览" srcDoc={preview.content}/>
+      <label className="check"><input name="confirm" required type="checkbox"/>已核对人物、关系和分享内容</label></>}
+    <button className="primary" disabled={kind!=='legacy' && !ids.length}>{printable&&!preview?'预览':'下载'}{output[kind]}</button>
     {notice && <p role="status" className="notice">{notice}</p>}
   </form>
 }

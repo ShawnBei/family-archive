@@ -4,6 +4,7 @@ import type { Group, Item, Kind } from '../shared/changes.js'
 import { access, change, checkVersion, headers, params, versioned } from './tree.js'
 import { object, textField } from './memories.js'
 import { missing, Problem } from './db.js'
+import { covers, scopeFor } from './delegation.js'
 import { audit } from './invitations.js'
 import { conflictingBirth, draft, inspect, publish, snapshot, tables } from './changeItems.js'
 
@@ -32,16 +33,20 @@ async function checkAsAuthor(client:PoolClient,archive:string,account:string,gro
 }
 
 export async function changes(app:FastifyInstance) {
-  app.get('/changes',request => access(request,async (client,{archiveId,accountId,role}) => {
+  app.get('/changes',request => access(request,async (client,identity) => {
+    const {archiveId,accountId,role}=identity
+    const scope=await scopeFor(client,identity)
     if (role==='viewer') throw missing()
     const groups = (await client.query(groupFields+` AND changes.state!='discarded' ORDER BY updated_at DESC`,[archiveId,accountId])).rows
     const result = []
     for (const group of groups) {
+      const delegated=!group.mine && role!=='admin'
+      if (delegated && (group.state!=='submitted' || !covers(group.items,scope))) continue
       if (group.state!=='published') {
         try {
           group.items = await checkAsAuthor(client,archiveId,accountId,group)
         } catch (error) {
-          if (error instanceof Problem && group.mine) continue
+          if (error instanceof Problem && (delegated || group.mine)) continue
           if (!(error instanceof Problem)) throw error
           group.unavailable=true
         }
@@ -49,6 +54,7 @@ export async function changes(app:FastifyInstance) {
         group.items=[]
         group.evidence=''
       }
+      if (delegated && !covers(group.items,scope)) continue
       const {permission,owner,...visible} = group
       result.push(visible)
     }
@@ -82,10 +88,20 @@ export async function changes(app:FastifyInstance) {
     const body = review ? object({action:{enum:['approve','return','reject']},note:textField(500)})
       : operation==='withdraw'?object({note:textField(500)}):object({})
     app.post<Id & {Body:Review}>('/changes/:id/'+operation,{schema:{params,headers:versioned,body}},
-    request => change(request,async (client,{archiveId,accountId}) => {
+    request => change(request,async (client,identity) => {
+      const {archiveId,accountId,canEdit}=identity
       const {id} = request.params
+      const delegated=review && !canEdit
+      const scope=delegated?await scopeFor(client,identity):new Set<string>()
+      if (delegated && !scope.size) throw new Problem(403,'未获审核委派。')
       const group = (await client.query(groupFields+' AND changes.id=$3 FOR UPDATE OF changes',[archiveId,accountId,id])).rows[0]
       if (!group || (!review && !group.mine)) throw missing()
+      if (delegated) {
+        if (group.mine || group.state!=='submitted' || !covers(group.items,scope)) throw missing()
+        const checked=await checkAsAuthor(client,archiveId,accountId,group)
+        if (!covers(checked,scope)) throw missing()
+        await client.query("SELECT set_config('family.review_id',$1,true)",[id])
+      }
       checkVersion(request,group.version)
       let note = request.body.note?.trim() ?? ''
       const action = review?request.body.action:operation
@@ -129,7 +145,7 @@ export async function changes(app:FastifyInstance) {
         WHERE archive_id=$1 AND id=$2`,[archiveId,id,state,note,version,review?accountId:null])
       await audit(client,archiveId,accountId,id,state,version,note)
       return {id,status:state==='conflict'?409:200}
-    },!review))
+    },true))
   }
 
   const history = `SELECT revision.id,revision.entity_id AS "entityId",revision.entity,revision.version,revision.created_at AS created,

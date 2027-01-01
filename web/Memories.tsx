@@ -7,10 +7,10 @@ import './memories.css'
 
 const tabs = {profile:'人物资料',events:'大事记',places:'城市足迹',photos:'照片'}
 export type Tab = keyof typeof tabs
-type Props = {initial:Tab; person:string; canEdit:boolean; close:()=>void}
+type Props = {initial:Tab; person:string; branch:string[]; canEdit:boolean; close:()=>void}
 const places = ['relocation','work','residence','study','visit']
 
-export function Memories({initial,person,canEdit,close}:Props) {
+export function Memories({initial,person,branch,canEdit,close}:Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [tab,setTab] = useState(initial)
   const [selected,select] = useState(person)
@@ -20,6 +20,10 @@ export function Memories({initial,person,canEdit,close}:Props) {
   const [edit,setEdit] = useState<Edit>()
   const [error,setError] = useState('')
   const [busy,setBusy] = useState(false)
+  const [city,setCity] = useState('')
+  const [period,setPeriod] = useState({from:'',to:''})
+  const [pending,setPending] = useState(false)
+  const [inBranch,setInBranch] = useState(false)
   const [filter,setFilter] = useState('')
   const query = viewer ? '?viewer='+viewer : ''
   const writable = canEdit && !viewer
@@ -59,7 +63,17 @@ export function Memories({initial,person,canEdit,close}:Props) {
   const name = (id:string) => album?.people.find(item => item.id===id)?.name
   const profile = album?.profiles.find(item => item.id===selectedId)
   const events = album?.events.filter(item => !selectedId || item.actors.some(actor => actor.personId===selectedId)) ?? []
-  const shown = tab === 'places' ? events.filter(item => (places.includes(item.kind) || item.city || item.unlocated) && (!filter || item.kind===filter)) : events
+  const invalid = !!period.from && !!period.to && Number(period.from)>Number(period.to)
+  const shown = tab === 'places' ? events.filter(item => {
+    if (invalid || !(places.includes(item.kind)||item.city||item.origin||item.unlocated)) return false
+    if (filter && item.kind!==filter) return false
+    if (inBranch && !item.actors.some(actor=>branch.includes(actor.personId) && (!selected || selected===actor.personId))) return false
+    if (pending && !item.unlocated && item.city && (item.kind!=='relocation'||item.origin)) return false
+    if (city && ![item.city,item.origin].some(value=>value.includes(city.trim()))) return false
+    if (!period.from && !period.to) return true
+    return item.startYear!==null && (item.endYear??item.startYear)>=Number(period.from) &&
+      (!period.to || item.startYear<=Number(period.to))
+  }) : events
   const photos = album?.photos.filter(photo => !selectedId || photo.personId===selectedId || (photo.eventId && events.some(item=>item.id===photo.eventId))) ?? []
   function describe(labels:Record<string,string>,values?:Record<string,string>) {
     return Object.entries(labels).map(([key,label]) => values?.[key] && <div key={key}><dt>{label}</dt><dd>{values[key]}</dd></div>)
@@ -94,6 +108,8 @@ export function Memories({initial,person,canEdit,close}:Props) {
             setAlbum(undefined)
             setError('')
             setViewer(event.target.value)
+            setInBranch(false)
+            setCity('')
             select('')
           }}>
             <option value="">维护者视角</option>
@@ -116,12 +132,25 @@ export function Memories({initial,person,canEdit,close}:Props) {
           {!profile && <p>暂无人物简介。</p>}
           <h3>人物大事记</h3>
         </article>}
-        {tab==='places' && <div className="between">
+        {tab==='places' && <div className="place-filters"><div className="between">
           <p>离线城市示意 · 仅迁居显示路线</p>
           <select aria-label="足迹类型" value={filter} onChange={event => setFilter(event.target.value)}>
             <option value="">全部足迹</option>
             {Object.entries(eventNames).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
           </select>
+        </div>
+          <div className="form-grid">
+            <label>城市或旧地名<input type="search" value={city} placeholder="含迁出地和迁入地" onChange={event=>setCity(event.target.value)}/></label>
+            <div className="period">{(['from','to'] as const).map(key=><label key={key}>{key==='from'?'起年':'止年'}
+              <input type="number" min={1} max={9999} value={period[key]} onChange={event=>setPeriod({...period,[key]:event.target.value})}/></label>)}</div>
+          </div>
+          {invalid && <p role="alert">起年应早于或等于止年。</p>}
+          <div className="row">
+            {!viewer && <label className="check"><input type="checkbox" checked={inBranch} onChange={event=>setInBranch(event.target.checked)}/>仅当前树图展开的人物</label>}
+            <label className="check"><input type="checkbox" checked={pending} onChange={event=>setPending(event.target.checked)}/>仅地点待核</label>
+            <button className="plain" onClick={()=>{setCity('');setPeriod({from:'',to:''});setPending(false);setInBranch(false);setFilter('');select('')}}>清空筛选</button>
+            <small role="status">{shown.length} 条足迹</small>
+          </div>
         </div>}
         {tab!=='photos' && <section className="timeline">
           {!shown.length && <p>暂无记录。</p>}

@@ -69,6 +69,8 @@ if (operation==='backup') {
     query("UPDATE invitation SET state='revoked',version=version+1 WHERE state IN ('pending','conflict')")
   if (query("SELECT to_regclass('public.succession') IS NOT NULL")==='t')
     query("UPDATE succession SET state='cancelled',version=version+1 WHERE state='pending'")
+  if (query("SELECT to_regclass('public.link_case') IS NOT NULL")==='t')
+    query("UPDATE link_case SET state='revoked',source_data=NULL,target_data=NULL,grant_data=NULL,source_ok=false,target_ok=false,version=version+1 WHERE state NOT IN ('declined','revoked')")
   const restored = verify()
   if (JSON.stringify(restored)!==JSON.stringify(saved.snapshot) || query('SELECT count(*) FROM login_session')!=='0')
     throw new Error('恢复后记录数量、媒体或会话核对失败。')

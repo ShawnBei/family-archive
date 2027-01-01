@@ -5,6 +5,20 @@ import { displayName } from './layout.js'
 import type { Send } from './Collaboration.js'
 
 const labels = {accepted:'已加入',expired:'已到期',revoked:'已撤销',pending:'待接收',conflict:'认领待核对'}
+function Delegation({item,send,name}:{item:Directory['members'][number];send:Send;name:(id:string)=>string}) {
+  const [checked,setChecked]=useState(item.reviewScope)
+  const save=(people:string[])=>send('/members/'+item.id+'/delegation',{people},item.reviewVersion)
+  return <details>
+    <summary>分支审核 · {item.reviewScope.length?'已委派 '+item.reviewScope.map(name).join('、'):'未委派'}</summary>
+    <p>只可审核他人提交的所选人物及其开放资料、关系和事件。新增人物、照片、私密或跨范围的整组修改仍由管理员处理。</p>
+    <div className="scope-list">{item.people.map(id=><label key={id} className="check">
+      <input type="checkbox" checked={checked.includes(id)} onChange={event=>setChecked(event.target.checked?
+        [...checked,id]:checked.filter(value=>value!==id))}/>{name(id)}</label>)}</div>
+    <div className="row"><button className="primary" disabled={!checked.length} onClick={()=>save(checked)}>保存审核范围</button>
+      {!!item.reviewScope.length && <button onClick={()=>save([])}>撤销委派</button>}</div>
+  </details>
+}
+
 export function Members({directory,people,send}:{directory:Directory;people:Person[];send:Send}) {
   const [role,setRole] = useState('member')
   const [scope,setScope] = useState<string[]>([])
@@ -61,6 +75,7 @@ export function Members({directory,people,send}:{directory:Directory;people:Pers
     <h3>已加入成员</h3>
     {!directory.members.length && <p>暂时没有其他成员。</p>}
     {directory.members.map(item=><article key={item.id}>{description(item)}
+      {item.role==='member' && <Delegation key={item.reviewVersion} {...{item,send,name}}/>}
       <button onClick={()=>confirm('立即注销该成员的所有会话并撤销访问？人物档案会保留。') &&
         send('/members/'+item.id+'/revoke',{},item.version)}>撤销访问</button></article>)}
     <h3>邀请记录</h3>

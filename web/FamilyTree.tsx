@@ -227,6 +227,6 @@ export function FamilyTree(props: Props & {masthead: ReactNode; navigate:(query:
       setCollaborate(false)
       run(async ()=>navigate('?'+new URLSearchParams(view)))
     }}/>}
-    {memory && <Memories initial={memory} person={memory==='profile'?selected:''} canEdit={tree.canEdit} close={() => setMemory(undefined)}/>}
+    {memory && <Memories branch={visible.people.map(item=>item.id)} initial={memory} person={memory==='profile'?selected:''} canEdit={tree.canEdit} close={() => setMemory(undefined)}/>}
   </main>
 }

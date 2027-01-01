@@ -110,6 +110,21 @@ export function checkVersion(request: FastifyRequest, version: number) {
 }
 
 type Query = View & { folded?: string }
+const activeTrees=new Map<string,Promise<{tree:Tree;duration:number}>>()
+
+async function drawTree(client:PoolClient,identity:Identity,view:Query) {
+  const key=JSON.stringify([identity.archiveId,identity.accountId,identity.permissionVersion,identity.role,identity.selfId,view])
+  const current=activeTrees.get(key)
+  if (current) return current
+  const work=graph(client,identity,view).then(({tree,byId,edges})=>{
+    const started=performance.now()
+    const drawing=layout([...byId.values()],edges,tree)
+    return {tree:{...tree,drawing},duration:performance.now()-started}
+  })
+  activeTrees.set(key,work)
+  try { return await work }
+  finally { activeTrees.delete(key) }
+}
 async function graph(client: PoolClient, identity: Identity, view: Query, target?: string) {
   const {archiveId,canEdit} = identity
   const people = (await client.query<Person>(`SELECT person.id,name,gender,person.version,photo.id AS "avatarId"
@@ -142,9 +157,10 @@ type Relative = { anchor: string; relation: Relation; kind?: Edge['kind']; gende
 export async function treeRoutes(app: FastifyInstance) {
   app.get<{ Querystring: Query }>('/tree', { schema: { querystring: { type: 'object', additionalProperties: false,
     properties: { ...viewFields,center:uuid,folded:{type:'string',maxLength:4096},limit:{type:'string',pattern:'^[1-9][0-9]{0,2}$'} } } } },
-    request => access<Tree>(request, async (client,identity) => {
-      const {tree,byId,edges} = await graph(client,identity,request.query)
-      return {...tree,drawing:layout([...byId.values()],edges,tree)}
+    (request,reply) => access<Tree>(request, async (client,identity) => {
+      const result=await drawTree(client,identity,request.query)
+      if (process.env.FAMILY_METRICS==='1') reply.header('Server-Timing','layout;dur='+result.duration.toFixed(3))
+      return result.tree
     }))
 
   app.get<{ Querystring: {q?:string} }>('/people',{schema:{querystring:{

@@ -3,6 +3,7 @@ import { Pool, type PoolClient } from 'pg'
 
 const passwordFile = process.env.PGPASSWORD_FILE
 export const pool = new Pool({
+  max:24,
   password: passwordFile ? (await readFile(passwordFile, 'utf8')).trim() : process.env.PGPASSWORD,
   connectionTimeoutMillis: 5000
 })
