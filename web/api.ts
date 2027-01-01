@@ -1,3 +1,4 @@
+import { locale } from './i18n.js'
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
 }
@@ -18,6 +19,7 @@ export async function api<Result>(path: string, body?: object, version?: number,
     headers: body ? {
       'Content-Type': 'application/json',
       'X-Family-Request': '1',
+      'X-Family-Language': locale,
       'Idempotency-Key': key ?? crypto.randomUUID(),
       ...(version !== undefined && { 'If-Match': '"' + version + '"' })
     } : {},

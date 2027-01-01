@@ -210,3 +210,26 @@ dialog::backdrop { background:#132a4b55 }
   .search { width:100% }
   dialog { padding:18px 20px 22px }
 }
+
+.brand-row { display:flex; align-items:center; gap:12px; justify-content:space-between }
+.language { font-size:14px; min-height:34px; padding:5px 9px; color:var(--blue); white-space:nowrap }
+.sidebar .brand-row { border-bottom:1px solid var(--edge); padding-bottom:12px; gap:5px }
+.sidebar .brand { font-size:16px; gap:6px; border:0; padding:0 }
+.sidebar .brand span { width:30px; height:30px }
+.sidebar .language { padding-inline:6px; font-size:13px }
+html:lang(en) .caption { letter-spacing:normal; font-family:Georgia,serif }
+html:lang(en) .bio dt { width:150px }
+html:lang(en) .memory-tabs { flex-wrap:wrap }
+html:lang(en) .memory-tabs button { min-width:fit-content }
+html:lang(en) .memory-links button { gap:6px; font-size:14px; text-align:left }
+html:lang(en) .years select { padding-inline:4px }
+html:lang(en) .identity small { font-size:12px }
+html:lang(en) .profile { flex-wrap:wrap }
+html:lang(en) .form-grid label { min-width:0 }
+@media(max-width:600px) {
+  .bar .brand-row { flex:1 }
+  .bar .private { display:none }
+  .bar { flex-wrap:wrap }
+  .brand { font-size:17px }
+  html:lang(en) .bio dt { width:110px }
+}

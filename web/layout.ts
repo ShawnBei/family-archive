@@ -1,7 +1,8 @@
+import { kinship } from './i18n.js'
 import type { Person, KinPath } from '../shared/model.js'
 
 export function descriptor(paths: KinPath[]) {
-  return [...new Set(paths.flatMap(path => path.custom ? [path.custom,path.label] : [path.label]))].join(' · ')
+  return [...new Set(paths.flatMap(path => path.custom ? [path.custom,kinship(path.label)] : [kinship(path.label)]))].join(' · ')
 }
 
 export function displayName(tree: {people: Person[]}, person: Person) {

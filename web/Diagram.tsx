@@ -1,3 +1,4 @@
+import { translateUI as ui } from './i18n.js'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Maximize, Minus, Plus, Scan } from 'lucide-react'
 import { cardWidth, cardHeight, type Person, type Tree } from '../shared/model.js'
@@ -83,7 +84,7 @@ export function Diagram({tree,selected,select,list,locate,branches,controls,togg
   },[list])
   const people = list ? tree.people.toSorted((left,right) => left.level-right.level) : tree.people
   return <>
-    <section className={'canvas'+(list ? ' text-list' : '')} aria-label="家族树" ref={canvas}
+    <section className={'canvas'+(list ? ' text-list' : '')} aria-label={ui('家族树')} ref={canvas}
       onPointerDown={event => {
         moved.current = false
         if (list || !event.isPrimary || event.button !== 0) return
@@ -109,11 +110,11 @@ export function Diagram({tree,selected,select,list,locate,branches,controls,togg
             <path className="clearance" d={branch.map(wire => wire.path).join(' ')}/>
             {branch.map(wire => <path key={wire.id} d={wire.path} className={wire.kind}/>)}
           </g>)}
-          {wires.map(wire => wire.label && <text key={wire.id} x={wire.left} y={wire.top}>{wire.label}</text>)}
+          {wires.map(wire => wire.label && <text key={wire.id} x={wire.left} y={wire.top}>{ui(wire.label)}</text>)}
         </svg>}
         {people.map(person => {
           const center = tree.center === person.id
-          const label = center ? (tree.selfId === person.id ? '本人' : '当前视角') : descriptor(person.paths) || '路径成员'
+          const label = center ? (tree.selfId === person.id ? ui('本人') : ui('当前视角')) : descriptor(person.paths) || ui('路径成员')
           const card = <button key={person.id} className={list ? 'row' : 'card'} aria-pressed={person.id === selected}
             title={displayName(tree,person)+' · '+label} onClick={() => select(person.id)}
             onFocus={event => {
@@ -122,7 +123,7 @@ export function Diagram({tree,selected,select,list,locate,branches,controls,togg
               const area = canvas.current!.getBoundingClientRect()
               if (card.left<area.left || card.right>area.right || card.top<area.top || card.bottom>area.bottom) focusPerson(person.id)
             }}>
-            {center && <span className="center">中心</span>}
+            {center && <span className="center">{ui('中心')}</span>}
             <Avatar person={person}/>
             <span className="identity"><b>{displayName(tree,person)}</b><small>{label}</small></span>
           </button>
@@ -130,7 +131,7 @@ export function Diagram({tree,selected,select,list,locate,branches,controls,togg
           return <div key={person.id} className="person-node" style={{...points[person.id],width:cardWidth,height:cardHeight}}>
             {card}
             {controls.filter(control => control.anchor===person.id).map(control => {
-              const action = (control.collapsed ? '展开' : '折叠')+displayName(tree,person)+'的'+control.direction+'分支'
+              const action = (control.collapsed ? ui('展开') : ui('折叠'))+displayName(tree,person)+ui('的')+ui(control.direction)+ui('分支')
               const size = Math.min(44,control.diameter*view.scale)
               return <button key={control.key} className="fold-point" aria-label={action} disabled={busy}
                 aria-expanded={!control.collapsed} onClick={() => toggle(control.key)}
@@ -144,11 +145,11 @@ export function Diagram({tree,selected,select,list,locate,branches,controls,togg
       </div>
     </section>
     {!list && <div className="zoom">
-      <button title="定位中心人物" aria-label="定位中心人物" onClick={() => focusPerson(tree.center!)}><Scan size={17}/></button>
-      <button title="显示全图" aria-label="显示全图" onClick={() => fit()}><Maximize size={17}/></button>
-      <button aria-label="缩小" disabled={view.scale<=minScale} onClick={() => zoom(view.scale-.1)}><Minus size={16}/></button>
-      <button aria-label="还原缩放" onClick={() => zoom(1)}>{Math.round(view.scale*100)}%</button>
-      <button aria-label="放大" disabled={view.scale>=maxScale} onClick={() => zoom(view.scale+.1)}><Plus size={16}/></button>
+      <button title={ui('定位中心人物')} aria-label={ui('定位中心人物')} onClick={() => focusPerson(tree.center!)}><Scan size={17}/></button>
+      <button title={ui('显示全图')} aria-label={ui('显示全图')} onClick={() => fit()}><Maximize size={17}/></button>
+      <button aria-label={ui('缩小')} disabled={view.scale<=minScale} onClick={() => zoom(view.scale-.1)}><Minus size={16}/></button>
+      <button aria-label={ui('还原缩放')} onClick={() => zoom(1)}>{Math.round(view.scale*100)}%</button>
+      <button aria-label={ui('放大')} disabled={view.scale>=maxScale} onClick={() => zoom(view.scale+.1)}><Plus size={16}/></button>
     </div>}
   </>
 }

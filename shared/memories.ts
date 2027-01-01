@@ -28,8 +28,14 @@ export type Album = {
   photos:(Photo & Saved)[]
 }
 export type Recipient = {id:string;login:string}
-export function eventDate(entry:Entry) {
-  if (entry.precision === 'unknown') return '年代待考'
+export function eventDate(entry:Entry, locale = 'zh-CN') {
+  if (entry.precision === 'unknown') return locale === 'en' ? 'Unknown date' : '年代待考'
+  if (locale === 'en') {
+    const date = entry.precision === 'range' ? entry.startYear+'–'+entry.endYear
+      : entry.precision === 'approx' ? 'Around '+entry.startYear
+      : entry.precision === 'day' ? entry.dateText : String(entry.startYear)
+    return (entry.lunar ? 'Lunar calendar · ' : '') + date
+  }
   const year = entry.startYear+' 年'
   const date = entry.precision === 'range' ? entry.startYear+'–'+entry.endYear+' 年'
     : entry.precision === 'approx' ? '约 '+year : entry.precision === 'day' ? entry.dateText : year
